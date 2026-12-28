@@ -2,7 +2,7 @@
 // Scanner tests use generated synthetic values in temporary repositories only.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -164,6 +164,46 @@ try {
     assert.equal(r.status, 1, r.stdout + r.stderr);
     const pj = JSON.parse(r.stdout);
     assert.ok(pj.findings.some((item) => item.id === 'git-check-unavailable' && item.severity === 'error'));
+  }
+
+  // Pasta sem .git/ (cen\u00e1rio ZIP extra\u00eddo): git dispon\u00edvel no PATH, mas sem reposit\u00f3rio => erro.
+  {
+    const noGitDir = mkdtempSync(join(tmpdir(), 'anbu-nogit-'));
+    try {
+      const probe = spawnSync('git', ['rev-parse', '--is-inside-work-tree'], { cwd: noGitDir, encoding: 'utf8' });
+      if (probe.status === 0) {
+        throw new Error('tmpdir inesperadamente dentro de um reposit\u00f3rio Git; teste no-git-dir n\u00e3o seria confi\u00e1vel');
+      }
+      writeFileSync(join(noGitDir, 'sample.txt'), 'Somente texto p\u00fablico de exemplo.\n', 'utf8');
+      const r = spawnSync(process.execPath, [scanner, '--root', noGitDir, '--json'], {
+        cwd: noGitDir,
+        encoding: 'utf8',
+        env: process.env,
+      });
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      const pj = JSON.parse(r.stdout);
+      assert.ok(pj.findings.some((item) => item.id === 'git-check-unavailable' && item.severity === 'error'));
+    } finally {
+      rmSync(noGitDir, { recursive: true, force: true });
+    }
+  }
+
+  // unreadable-file: em POSIX n\u00e3o-root, arquivo sem permiss\u00e3o de leitura deve virar erro.
+  if (process.platform !== 'win32' && typeof process.getuid === 'function' && process.getuid() !== 0) {
+    const unreadablePath = join(root, 'unreadable.txt');
+    try {
+      writeFileSync(unreadablePath, 'conteudo de leitura bloqueada\n', 'utf8');
+      chmodSync(unreadablePath, 0o000);
+      const r = spawnSync(process.execPath, [scanner, '--root', root, '--json'], { cwd: root, encoding: 'utf8' });
+      assert.equal(r.status, 1, r.stdout + r.stderr);
+      const pj = JSON.parse(r.stdout);
+      assert.ok(pj.findings.some((item) => item.id === 'unreadable-file' && item.severity === 'error'));
+    } finally {
+      try { chmodSync(unreadablePath, 0o644); } catch {}
+      rmSync(unreadablePath, { force: true });
+    }
+  } else {
+    console.log('test_leak_scan: unreadable-file SKIP (ambiente Windows ou root n\u00e3o bloqueia leitura via chmod 000)');
   }
 
   // --history encontra um valor presente somente em commit anterior.
