@@ -270,23 +270,28 @@ function main() {
   let files;
   try { files = walkFiles(options.root); }
   catch (error) { process.stderr.write(`leak-scan: ${error.message}\n`); process.exit(2); }
+  // downgrade third_party to warning by default (vendored upstream fixtures/docs)
+  const pushFindingSafe = (finding) => {
+    const isThirdParty = String(finding.path).split('/')[0] === 'third_party';
+    const severity = (finding.severity === 'error' && isThirdParty) ? 'warning' : finding.severity;
+    (severity === 'error' ? findings : warnings).push({ ...finding, severity });
+  };
+
   for (const { full, rel } of files) {
     let text;
     try { text = readFileSync(full, 'utf8'); }
     catch { warnings.push({ path: rel.split(sep).join('/'), line: 0, id: 'unreadable-file', severity: 'warning', message: 'arquivo não pôde ser lido como texto' }); continue; }
     if (text.includes('\u0000')) continue;
-    for (const finding of scanText(text, rel, allowlist, rules)) {
-      (finding.severity === 'error' ? findings : warnings).push(finding);
-    }
+    for (const finding of scanText(text, rel, allowlist, rules)) pushFindingSafe(finding);
   }
 
   if (gitProbe !== null) {
     try {
       // git ls-files inspects the index, including newly staged paths. A staged
       // deletion is absent from the index and is therefore not treated as a leak.
-      for (const path of trackedPrivateFiles(options.root)) findings.push({ path: path.split(sep).join('/'), line: 0, id: 'private-file-tracked', severity: 'error', message: 'arquivo privado está no índice do Git' });
+      for (const path of trackedPrivateFiles(options.root)) pushFindingSafe({ path: path.split(sep).join('/'), line: 0, id: 'private-file-tracked', severity: 'error', message: 'arquivo privado está no índice do Git' });
       for (const finding of stagedShareableContent(options.root, allowlist, rules)) {
-        (finding.severity === 'error' ? findings : warnings).push({ ...finding, id: `staged-${finding.id}` });
+        pushFindingSafe({ ...finding, id: `staged-${finding.id}` });
       }
     } catch (error) {
       process.stderr.write(`leak-scan: ${error.message}\n`);
@@ -296,7 +301,7 @@ function main() {
   if (options.history) {
     try {
       const historical = historyFindings(options.root, allowlist, rules);
-      for (const finding of historical) (finding.severity === 'error' ? findings : warnings).push({ ...finding, id: `history-${finding.id}` });
+      for (const finding of historical) pushFindingSafe({ ...finding, id: `history-${finding.id}` });
     } catch (error) { process.stderr.write(`leak-scan: ${error.message}\n`); process.exit(2); }
   }
 

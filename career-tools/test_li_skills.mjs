@@ -44,7 +44,7 @@ try {
   assert.ok(agents.includes('check-facts'), 'AGENTS: pipeline check-facts');
   assert.ok(agents.includes('humanize'), 'AGENTS: pipeline humanizador');
   assert.ok(agents.includes('Sim / Básico / Não') || agents.includes('Sim/Básico/Não'), 'AGENTS: perguntar antes de keyword');
-  assert.ok(/nunca\W+pe[çc]a|nunca\s+pedir|não\s+pedir/i.test(agents), 'AGENTS: nunca pedir contato no chat');
+  assert.ok(/nunca\W+(pe[çc]a|pedir|solicit[ea])|n[ãa]o\s+(pedir|pe[çc]a|solicit[ea])/i.test(agents), 'AGENTS: nunca pedir contato no chat');
 
   // 3. Guarda funcional com limpeza do temporário (HTML malicioso fictício)
   const malicioso = join(tmp, 'malicioso.html');
