@@ -42,6 +42,7 @@ function assertMasked(result, secret) {
 
 try {
   mkdirSync(join(root, 'career-tools'), { recursive: true });
+  runGit(['init']);
   const cpf = makeCpf(['987', '654', '321'].join(''));
   const cnpj = makeCnpj(['1122', '2333', '0001'].join(''));
 
@@ -99,7 +100,6 @@ try {
   assertMasked(result, privateValue);
 
   // Um arquivo privado preparado no Git é denunciado pelo nome, sem abrir seu conteúdo.
-  runGit(['init']);
   runGit(['add', 'career-data/contato.local.json']);
   result = run();
   assert.equal(result.status, 1, result.stdout + result.stderr);
@@ -151,6 +151,20 @@ try {
   result = run();
   assert.equal(result.status, 2, result.stdout + result.stderr);
   writeFileSync(join(root, 'career-tools', 'leak-allowlist.json'), JSON.stringify({ entries: [] }), 'utf8');
+
+  // Git indisponível/inacessível torna o scan incompleto => erro (exit 1).
+  {
+    const noPathEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== 'path'));
+    noPathEnv.PATH = '';
+    const r = spawnSync(process.execPath, [scanner, '--root', root, '--json'], {
+      cwd: root,
+      encoding: 'utf8',
+      env: noPathEnv,
+    });
+    assert.equal(r.status, 1, r.stdout + r.stderr);
+    const pj = JSON.parse(r.stdout);
+    assert.ok(pj.findings.some((item) => item.id === 'git-check-unavailable' && item.severity === 'error'));
+  }
 
   // --history encontra um valor presente somente em commit anterior.
   writeFileSync(join(root, 'history.txt'), `CPF=${cpf}\n`, 'utf8');

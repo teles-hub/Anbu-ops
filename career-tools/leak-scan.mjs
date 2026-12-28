@@ -265,7 +265,7 @@ function main() {
   const findings = [];
   const warnings = [];
   const gitProbe = runGit(options.root, ['rev-parse', '--is-inside-work-tree']);
-  if (gitProbe === null) warnings.push({ path: '.', line: 0, id: 'git-check-unavailable', severity: 'warning', message: 'metadados Git indisponíveis; verificações de arquivos rastreados/stage/histórico foram limitadas' });
+  if (gitProbe === null) findings.push({ path: '.', line: 0, id: 'git-check-unavailable', severity: 'error', message: 'metadados Git indisponíveis; verificações de arquivos rastreados/stage/histórico foram limitadas' });
 
   let files;
   try { files = walkFiles(options.root); }
@@ -280,7 +280,7 @@ function main() {
   for (const { full, rel } of files) {
     let text;
     try { text = readFileSync(full, 'utf8'); }
-    catch { warnings.push({ path: rel.split(sep).join('/'), line: 0, id: 'unreadable-file', severity: 'warning', message: 'arquivo não pôde ser lido como texto' }); continue; }
+    catch { findings.push({ path: rel.split(sep).join('/'), line: 0, id: 'unreadable-file', severity: 'error', message: 'arquivo não pôde ser lido como texto' }); continue; }
     if (text.includes('\u0000')) continue;
     for (const finding of scanText(text, rel, allowlist, rules)) pushFindingSafe(finding);
   }
