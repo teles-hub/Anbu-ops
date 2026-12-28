@@ -127,6 +127,24 @@ O CI executa a suíte em Ubuntu e Windows. Avisos do scanner exigem revisão; us
 - `third_party/` — núcleo mínimo de referência (Fase 1B, 90 arquivos rastreados), com licenças preservadas (MIT/OFL 1.1; ver `NOTICE.md`).
 - `AGENTS.md` — fonte única da verdade para agentes.
 - `NOTICE.md` — créditos e atribuições dos componentes incorporados.
+- Tamanho: árvore rastreada ~1,32 MiB (139 arquivos; `third_party/` com 90). O clone completo ainda traz ~33,2 MiB de histórico (`git clone --depth 1` para download enxuto).
+
+## Status por capacidade
+
+| Capacidade | Status | Observação |
+|---|---|---|
+| Checagem de integridade de vagas (`posting-guard`) | Implementado | Local, sem rede; sinaliza padrões suspeitos. |
+| Validação factual (`check-facts-ptbr`) | Implementado | Compara currículo/HTML com fatos de origem. |
+| Renderização local HTML/Markdown (sem rede) | Implementado | Gera saída local; sem compilação PDF integrada. |
+| `leak-scan` (privacidade) | Implementado | Falha de leitura/Git agora vira erro (não passa silenciosamente). |
+| `sync-agents` | Implementado | Gera/sincroniza pontes de agentes a partir de `AGENTS.md`. |
+| Suíte de testes + CI (Ubuntu/Windows) | Implementado | 8 suítes + verificação de pontes + scan JSON. |
+| `setup.mjs` (`pdf_engine`) | Parcial | `pdf_engine` é apenas metadado; padrão `nenhum` (Fase 5). |
+| Permissões do OpenCode | Parcial | Exemplo opcional em `docs/opencode-permissions.md`; depende da config local. |
+| Execução sem Python 3.12 | Parcial | Nem todos os utilitários rodam só com Node (ex.: humanizador Python). |
+| `leak-scan` (cobertura/limites) | Parcial | Não lê binários; `third_party/` sai como `warning` por padrão; `--history` é opcional; `--strict` torna warnings bloqueantes; exige repositório `.git/` (fora dele, ex.: ZIP sem Git, falha com `git-check-unavailable`). |
+| Compilador de PDF local zero-npm | Planejado | **Fase 5** (spec em `docs/PDF-FASE5.md`); fora do estado atual. |
+| Agente de pesquisa de vagas pública | Planejado | **Fase 3** — fora do escopo atual. |
 
 ## Estado do projeto
 

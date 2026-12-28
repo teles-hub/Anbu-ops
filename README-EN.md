@@ -127,6 +127,24 @@ CI runs the suite on Ubuntu and Windows. Scanner warnings require review; use `-
 - `third_party/` — minimal reference core (Phase 1B, 90 tracked files), with original licenses preserved (MIT/OFL 1.1; see `NOTICE.md`).
 - `AGENTS.md` — single source of truth for agents.
 - `NOTICE.md` — credits and attributions for imported components.
+- Size: tracked tree ~1.32 MiB (139 files; `third_party/` with 90). Full clone still carries ~33.2 MiB of history (`git clone --depth 1` for a lean download).
+
+## Capability status
+
+| Capability | Status | Notes |
+|---|---|---|
+| Job posting integrity check (`posting-guard`) | Implemented | Local, no network; flags suspicious patterns. |
+| Factual validation (`check-facts-ptbr`) | Implemented | Compares résumé/HTML against source facts. |
+| Local HTML/Markdown rendering (no network) | Implemented | Generates local output; no built-in PDF compiler. |
+| `leak-scan` (privacy) | Implemented | File/Git read failures now surface as errors (not silent passes). |
+| `sync-agents` | Implemented | Generates/syncs agent bridges from `AGENTS.md`. |
+| Test suite + CI (Ubuntu/Windows) | Implemented | 8 suites + bridge check + JSON scan. |
+| `setup.mjs` (`pdf_engine`) | Partial | `pdf_engine` is metadata only; default `nenhum` (Phase 5). |
+| OpenCode permissions | Partial | Optional example in `docs/opencode-permissions.md`; depends on local config. |
+| Running without Python 3.12 | Partial | Not every utility runs on Node alone (e.g., Python humanizer). |
+| `leak-scan` (coverage/limits) | Partial | Does not read binaries; `third_party/` is downgraded to `warning` by default; `--history` is optional; `--strict` makes warnings blocking; requires a `.git/` repository (outside one, e.g. ZIP without Git, it fails with `git-check-unavailable`). |
+| Local zero-npm PDF compiler | Planned | **Phase 5** (spec in `docs/PDF-FASE5.md`); not in current state. |
+| Public job-search agent | Planned | **Phase 3** — out of current scope. |
 
 ## Project status
 

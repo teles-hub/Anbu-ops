@@ -164,7 +164,7 @@ async function main() {
     if (!python) python = await ask(rl, 'Python não encontrado. Caminho do Python (vazio = sem Python)');
     if (python) python = tryPython(python) || '';
     process.stdout.write(python ? 'Python: ok.\n' : 'Python: ausente; recursos Python ficarão indisponíveis.\n');
-    const pdfEngine = await ask(rl, 'Motor de PDF (playwright | pypdf | latex | nenhum) — metadado, sem compilação embutida', { fallback: 'nenhum' });
+    const pdfEngine = await ask(rl, 'Motor de PDF (opcional, padr\u00e3o: nenhum \u2014 Fase 5, ainda sem compila\u00e7\u00e3o embutida) [playwright|pypdf|latex|nenhum]', { fallback: 'nenhum' });
     process.stdout.write('\n[2/5] Alvos de busca\n');
     const city = await ask(rl, 'Cidade');
     const state = await ask(rl, 'UF');
