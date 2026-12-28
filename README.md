@@ -1,129 +1,139 @@
-# Anbu-ops — Local-First Career Kit
+# Anbu-ops
 
-**ATS résumé, job-posting screening, text humanization and personal-data protection, in PT-BR and EN.**
+[![Node.js 22](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![License: MIT](https://img.shields.io/badge/License-MIT-0A7F42?logo=opensourceinitiative&logoColor=white)](LICENSE) [![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-0078D6?logo=windows&logoColor=white)](#compatibilidade-com-agentes) [![Version](https://img.shields.io/badge/Version-0.1.0-2563EB)](#estado-do-projeto) [![Status](https://img.shields.io/badge/Status-In%20Development-yellow)](#estado-do-projeto) [![CI](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml)
 
-> Versão em português: [README-PTBR.md](README-PTBR.md).
+Kit local-first para apoiar candidaturas em tecnologia: verificação de vagas, preparação de currículo ATS em Markdown, humanização de texto, validação de fatos e classificação de deslocamento. O projeto prioriza dados locais e conteúdo verificável, sem inventar experiências, métricas ou competências.
 
-A portable kit for tech job applications, used alongside an AI agent. It bundles rules and Node.js/Python scripts to screen postings, tailor a résumé without inventing facts, and keep phone and e-mail out of the chat.
+**[Documentação em inglês](README-EN.md)** · **[Segurança e privacidade](docs/SEGURANCA.md)** · **[Licença](LICENSE)**
 
-[![Node.js 22](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
-[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![License MIT](https://img.shields.io/badge/License-MIT-0A7F42?logo=opensourceinitiative&logoColor=white)](LICENSE)
-[![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
-![Version 0.1.0](https://img.shields.io/badge/Version-0.1.0-2563EB)
-![Status In Development](https://img.shields.io/badge/Status-In%20Development-yellow)
+## O que o projeto oferece
 
-## 1. About the Project
+| Área | Ferramenta | Função |
+|---|---|---|
+| Verificação de vagas | `posting-guard.mjs` | Examina texto e HTML em busca de caracteres invisíveis, marcações suspeitas e instruções embutidas. |
+| Currículo | Fluxo ATS | Estrutura o currículo em Markdown e reformula palavras-chave somente quando sustentadas por fatos reais. |
+| Humanização | `skills/li-human/` | Revisa linguagem em português brasileiro usando o léxico local. |
+| Integridade factual | `check-facts-ptbr.mjs` | Verifica números, cargas horárias e siglas após a humanização. |
+| Deslocamento | `commute-class.mjs` | Classifica oportunidades conforme regras de trajeto configuradas pelo usuário. |
+| Contato local | `render-cv-local.mjs` | Insere telefone e e-mail no documento final sem exigir que sejam enviados no prompt do agente. |
+| Integração com agentes | `sync-agents.mjs` | Gera arquivos de integração que apontam para `AGENTS.md`. |
+| Privacidade | `leak-scan.mjs` | Procura possíveis dados pessoais e credenciais em arquivos compartilháveis e no stage do Git. |
 
-Anbu-ops helps job seekers decide whether to apply and prepare their application material. `AGENTS.md` is the single source of rules for the AI agent; scripts in `career-tools/` run the local checks.
+## Como funciona
 
-## 2. Upstream Projects and Credits
+O fluxo abaixo representa a sequência documentada para preparar um currículo a partir de uma vaga. A análise de compatibilidade e a redação são realizadas pelo agente; os scripts fornecem guardas e verificações locais.
 
-| Project | Author | License | Role |
-|---|---|---|---|
-| [career-ops](https://github.com/career-ops-hq/career-ops) | Santiago Fernández de Valderrama | MIT | Posting guard and helper modules |
-| [ai-job-search](https://github.com/ai-job-search-dev/ai-job-search) | Mads Lorentzen and contributors | MIT | ATS criteria reference |
-| [linkedin-agent-skill](https://github.com/Jakeschincariol/linkedin-agent-skill) | Jake Schincariol | MIT | Base of the `li-human` humanizer |
+```mermaid
+flowchart TD
+    A[Texto ou arquivo da vaga] --> B[Posting Guard]
+    B -->|Aprovado| C[Matching e rascunho pelo agente]
+    B -->|Suspeito| H[Revisão humana]
+    C --> D[Humanizador local]
+    D --> E[Fact Checker]
+    E -->|Fatos válidos| F[Renderização local]
+    E -->|Falha| C
+    F --> G[Markdown final com contato local]
+```
 
-Details, source commits and adapted files: [NOTICE.md](NOTICE.md).
+## Começo rápido
 
-## 3. Goals and Scope
+### Requisitos
 
-- One-page, ATS-safe résumé delivered as **Markdown**.
-- Keywords reworded from real facts, never fabricated.
-- Posting screened before the AI reads it.
-- Contact details stored in `*.local.json` files.
+- Node.js 22.
+- Python 3.12 para os recursos Python, incluindo o humanizador. O restante do kit que não depende de Python pode ser utilizado sem ele.
+- Git para a verificação de arquivos rastreados, conteúdo preparado no stage e auditoria opcional do histórico.
 
-Currently out of scope: PDF generation and automatic application submission.
+### Configuração
 
-## 4. Quick Start
+Na raiz do repositório, execute:
 
 ```sh
-git clone https://github.com/teles-hub/Anbu-ops.git
-cd Anbu-ops
 node career-tools/setup.mjs
 node career-tools/sync-agents.mjs
 ```
 
-`setup.mjs` checks prerequisites (Node.js and Python 3) and writes configuration and contact data straight to disk. `sync-agents.mjs` generates the AI agent bridges.
+O setup cria `config.local.json` e, quando executado em um terminal interativo, permite cadastrar telefone e e-mail com entrada oculta. Em ambientes sem TTY, a coleta de contato é ignorada; não há fallback para entrada visível. Os arquivos locais são ignorados pelo Git, mas isso **não** é uma barreira de acesso para processos ou agentes que tenham permissão de ler o sistema de arquivos.
 
-## 5. Résumé Pipeline
-
-The order is mandatory:
-
-| Step | Tool | What it does |
-|---|---|---|
-| 1. Ingest | `posting-guard.mjs --in <file> --strict --verdict` | Blocks invisible characters, malicious markup and embedded instructions (`exit 3` asks for human review) |
-| 2. Draft | AI agent | Uses only `cv.md`, projects and the technology inventory |
-| 3. Humanize | `run-python.mjs skills/li-human/humanize.py` | Applies the pt-BR `slop.json` lexicon |
-| 4. Facts | `check-facts-ptbr.mjs` | Blocks unsourced numbers, course hours and acronyms |
-| 5. Contact | `render-cv-local.mjs` | Replaces `{{TELEFONE}}` and `{{EMAIL}}` and writes the final Markdown |
-
-If a fact has no source, the agent must ask.
-
-## 6. Workflows
-
-The workflow documents are written in Portuguese.
-
-- [Job, company and portal verification](skills/verificacao-vaga.md): anti-spam check, company summary and verdict (Apply / Risk / Skip).
-- [LinkedIn](skills/linkedin-fluxo.md): profile audit, posts and comments.
-- [8-evaluator panel](skills/banca-8-avaliadores.md): résumé critique, gap analysis, rewrite and interview questions.
-
-## 7. Supported Agents
-
-OpenCode, Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, Windsurf, Cline/Roo Code and Aider. OpenCode sees a single `anbu-ops` skill. Optional permission policy: [docs/opencode-permissions.md](docs/opencode-permissions.md).
-
-The `AGENTS.md`, `CLAUDE.md` and `GEMINI.md` files under `third_party/` belong to upstream projects and must be ignored; only the root `AGENTS.md` applies.
-
-## 8. Stack and Layout
-
-Node.js (scripts and tests), Python 3 (humanizer) and GitHub Actions (CI on Linux and Windows).
-
-| Folder | Contents |
-|---|---|
-| `career-tools/` | Scripts and tests |
-| `skills/` | Workflows and humanizer |
-| `examples/` | Fictional data |
-| `third_party/` | Third-party sources |
-| `docs/` | Supplementary documentation |
-
-## 9. Development and Validation
+### Verificação de vaga
 
 ```sh
-node career-tools/sync-agents.mjs
-export ANBU_PYTHON=python3   # PowerShell: $env:ANBU_PYTHON="python"
+node career-tools/posting-guard.mjs --in caminho/da-vaga.txt --strict --verdict
+```
+
+Para HTML salvo localmente, acrescente `--html`. O código de saída `0` permite continuar; `3` indica conteúdo suspeito e exige revisão humana; outros códigos indicam erro de execução ou uso.
+
+### Renderização do currículo
+
+O renderizador exige um destino de arquivo para evitar que dados de contato sejam enviados acidentalmente ao stdout:
+
+```sh
+node career-tools/render-cv-local.mjs caminho/curriculo-template.md -o output/curriculo-final.md
+```
+
+O arquivo de saída é criado com permissão restrita em sistemas POSIX quando suportado. Se o destino já existir, escolha outro nome ou use `--force` conscientemente. `--stdout` existe apenas como opção explícita para uso local controlado e imprime um aviso, pois a saída pode conter dados pessoais.
+
+O pipeline atual produz Markdown. O campo `pdf_engine` é metadado de configuração; não existe compilador PDF integrado neste repositório.
+
+## Pipeline e integridade factual
+
+A ordem de trabalho é:
+
+1. `posting-guard.mjs` examina a entrada antes da análise pelo agente.
+2. O agente compara a vaga com o currículo, projetos e inventário de tecnologias disponíveis.
+3. `li-human` humaniza o rascunho localmente.
+4. `check-facts-ptbr.mjs` verifica fatos, números, cargas horárias e siglas depois da humanização.
+5. `render-cv-local.mjs` substitui `{{TELEFONE}}` e `{{EMAIL}}` e grava o Markdown final em arquivo local.
+
+Se um fato não tiver fonte no perfil, nos projetos ou nas evidências configuradas, ele deve ser perguntado ou omitido. Palavras-chave podem ser reorganizadas; experiências e resultados não podem ser inventados.
+
+## Compatibilidade com agentes
+
+`AGENTS.md` é a fonte única das instruções do projeto. `career-tools/sync-agents.mjs` mantém pontes para OpenCode, Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, Windsurf, Cline/Roo Code e Aider. A compatibilidade deve ser entendida como geração de instruções/arquivos de integração; não significa que todos os recursos ou permissões sejam idênticos entre os agentes.
+
+No OpenCode, o repositório expõe uma única skill chamada `anbu-ops`. Os documentos em `skills/` são fluxos internos de apoio, não skills independentes expostas pelo OpenCode.
+
+## Segurança e privacidade
+
+O Anbu-ops é local-first, não uma garantia de isolamento contra o sistema operacional ou o provedor do modelo de IA. O `.gitignore` reduz o risco de versionamento acidental; não impede que um agente, terminal, antivírus, backup ou outro processo com permissão leia arquivos locais. Ao usar um modelo remoto, o conteúdo incluído nos prompts pode ser transmitido e processado pelo provedor correspondente.
+
+O renderizador separa a leitura do contato da etapa de redação e, por padrão, grava a saída em arquivo em vez de imprimi-la. Ainda assim, a proteção efetiva depende das permissões do usuário, do agente, do terminal e do diretório de saída. Consulte **[docs/SEGURANCA.md](docs/SEGURANCA.md)** antes de usar dados reais.
+
+O scanner não substitui revisão humana ou ferramentas especializadas de secret scanning. Ele não inspeciona o conteúdo de PDFs, imagens, arquivos compactados e outros binários ignorados; a opção `--history` faz uma varredura por padrões no histórico Git disponível localmente. A varredura do histórico pode sinalizar credenciais antigas, mesmo que já tenham sido removidas da versão atual.
+
+## Testes
+
+Execute as verificações disponíveis com Node.js 22 e Python 3.12:
+
+```sh
 node career-tools/test_check_facts_ptbr.mjs
 node career-tools/test_commute_class.mjs
 node career-tools/test_run_python.mjs
 node career-tools/test_render_cv_local.mjs
+node career-tools/test_setup.mjs
+node career-tools/test_leak_scan.mjs
 node career-tools/test_li_skills.mjs
 node career-tools/test_sync_agents.mjs
-node career-tools/leak-scan.mjs
+node career-tools/leak-scan.mjs --json
 ```
 
-On a fresh clone (Linux, Node 22, Python 3.12), all six suites passed and `leak-scan` finished with 0 failures plus warnings for manual review. `test_li_skills` needs `ANBU_PYTHON` or the `config.local.json` created by `setup.mjs`. CI runs the same steps.
+O CI executa a suíte em Ubuntu e Windows. Avisos do scanner exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução.
 
-## 10. Current Limitations
+## Estrutura
 
-- No PDF output; `pdf_engine` is saved metadata only.
-- The one-page limit is a criterion: check it on the PDF you produce.
-- Forbidding the agent to read the contact file is an instruction rule; actual blocking depends on your tool's permissions.
-- Scripts run locally, but whatever the AI agent reads (résumé, posting) may be sent to the model provider.
+- `career-tools/` — scripts, validações e testes.
+- `skills/` — instruções e recursos internos do fluxo.
+- `.opencode/` — skill única do OpenCode.
+- `examples/` — dados sintéticos para demonstração e testes.
+- `third_party/` — componentes incorporados de outros projetos, com licenças preservadas.
+- `AGENTS.md` — fonte única da verdade para agentes.
+- `NOTICE.md` — créditos e atribuições dos componentes incorporados.
 
-## 11. License and Attribution
+## Estado do projeto
 
-Original code is [MIT](LICENSE). Third-party components keep their own licenses:
+**Versão:** `0.1.0` · **Status:** `In Development`.
 
-- [career-ops license](third_party/career-ops/LICENSE) (MIT, © Santiago Fernández de Valderrama)
-- [ai-job-search license](third_party/ai-job-search/LICENSE) (MIT, © Mads Lorentzen and contributors)
-- [linkedin-agent-skill license](third_party/linkedin-agent-skill/LICENSE) (MIT, © Jake Schincariol)
+O projeto está em desenvolvimento. Recursos, integrações e verificações de segurança podem mudar; consulte os testes e a documentação atual antes de depender deles em um fluxo de produção.
 
-Data under `third_party/career-ops/employers/` is [CC BY 4.0](third_party/career-ops/employers/LICENSE): "Employer registry by the career-ops contributors, CC BY 4.0, https://github.com/career-ops-hq/career-ops".
+## Licença e créditos
 
-## 12. Disclaimer
-
-Independent project, not affiliated with LinkedIn, job boards or the vendors of the agents listed. Evaluations do not guarantee interviews or hiring.
-
-## 13. Contributing and Bug Reports
-
-Use the [issue tracker](https://github.com/teles-hub/Anbu-ops/issues). **Never** attach personal data. Before committing, run `leak-scan` and stage explicit paths (no `git add -A`). Do not commit `*.local.json`, `.env`, generated PDFs or secrets.
+O código próprio é distribuído sob a licença MIT. O diretório `third_party/` contém projetos incorporados sob suas licenças originais, preservadas em cada componente. Os dados de empregadores em `third_party/career-ops/employers/` possuem licença CC BY 4.0. Consulte [`LICENSE`](LICENSE) e [`NOTICE.md`](NOTICE.md) para os detalhes e atribuições completos.

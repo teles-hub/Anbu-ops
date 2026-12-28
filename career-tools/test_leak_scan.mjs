@@ -1,0 +1,174 @@
+#!/usr/bin/env node
+// Scanner tests use generated synthetic values in temporary repositories only.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const scanner = join(here, 'leak-scan.mjs');
+const root = mkdtempSync(join(tmpdir(), 'anbu-leak-scan-'));
+const run = (...args) => spawnSync(process.execPath, [scanner, '--root', root, ...args], { encoding: 'utf8' });
+const runGit = (args) => execFileSync('git', args, { cwd: root, stdio: 'ignore' });
+function makeCpf(base) {
+  const digits = base.replace(/\D/g, '').slice(0, 9);
+  const calc = (text, weight) => {
+    let sum = 0;
+    for (const ch of text) sum += Number(ch) * weight--;
+    const result = (sum * 10) % 11;
+    return result === 10 ? 0 : result;
+  };
+  const first = calc(digits, 10);
+  const second = calc(digits + first, 11);
+  return digits + first + second;
+}
+function makeCnpj(base) {
+  const digits = base.replace(/\D/g, '').slice(0, 12);
+  const digit = (text, weights) => {
+    const sum = [...text].reduce((total, ch, i) => total + Number(ch) * weights[i], 0);
+    const mod = sum % 11;
+    return mod < 2 ? 0 : 11 - mod;
+  };
+  const first = digit(digits, [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const second = digit(digits + first, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  return digits + first + second;
+}
+function assertMasked(result, secret) {
+  assert.ok(!result.stdout.includes(secret), 'stdout não pode conter o valor detectado');
+  assert.ok(!result.stderr.includes(secret), 'stderr não pode conter o valor detectado');
+}
+
+try {
+  mkdirSync(join(root, 'career-tools'), { recursive: true });
+  const cpf = makeCpf(['987', '654', '321'].join(''));
+  const cnpj = makeCnpj(['1122', '2333', '0001'].join(''));
+
+  // --root é respeitado e CPF/CNPJ são identificados sem revelar os valores.
+  writeFileSync(join(root, 'sample.txt'), `CPF sintético: ${cpf}\nCNPJ sintético: ${cnpj}\n`, 'utf8');
+  let result = run();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.ok(result.stdout.includes('[cpf]'));
+  assert.ok(result.stdout.includes('[cnpj]'));
+  assertMasked(result, cpf);
+  assertMasked(result, cnpj);
+
+  // Tokens e e-mails não reservados são detectados e nunca exibidos.
+  const token = `ghp_${'A'.repeat(36)}`;
+  const email = 'candidate@private-mail' + '.corp';
+  writeFileSync(join(root, 'sample.txt'), `token=${token}\ne-mail=${email}\n`, 'utf8');
+  result = run();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.ok(result.stdout.includes('[token-github]'));
+  assert.ok(result.stdout.includes('[email]'));
+  assertMasked(result, token);
+  assertMasked(result, email);
+
+  const gitlabToken = `glpat-${'B'.repeat(28)}`;
+  const googleKey = `AIza${'C'.repeat(35)}`;
+  writeFileSync(join(root, 'sample.txt'), `gitlab=${gitlabToken}\ngoogle=${googleKey}\n`, 'utf8');
+  result = run();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.ok(result.stdout.includes('[gitlab-token]'));
+  assert.ok(result.stdout.includes('[google-api-key]'));
+  assertMasked(result, gitlabToken);
+  assertMasked(result, googleKey);
+
+  // Additional heuristic classes cover credentials, private-key markers and personal paths.
+  const genericSecret = `password=${'synthetic-secret-' + 'Z'.repeat(16)}`;
+  const privateKeyHeader = ['-----BEGIN', 'PRIVATE', 'KEY-----'].join(' ');
+  const personalPath = ['C:', 'Users', 'synthetic-user', 'Documents', 'cv.md'].join(String.fromCharCode(92));
+  const phone = '+' + '55 ' + '(11) ' + ['9', '1234', '5678'].join('');
+  const postalCode = ['12345', '678'].join('-');
+  writeFileSync(join(root, 'sample.txt'), [genericSecret, privateKeyHeader, personalPath, phone, postalCode].join('\n'), 'utf8');
+  result = run();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  for (const id of ['credential-assignment', 'private-key', 'caminho-windows', 'br-phone', 'br-cep']) {
+    assert.ok(result.stdout.includes(`[${id}]`), `regra ausente: ${id}`);
+  }
+  for (const value of [genericSecret, privateKeyHeader, personalPath, phone, postalCode]) assertMasked(result, value);
+
+  // Dados de contato local são ignorados pelo conteúdo scanner.
+  mkdirSync(join(root, 'career-data'), { recursive: true });
+  const privateValue = 'private-contact-value-must-not-be-read-or-printed';
+  writeFileSync(join(root, 'career-data', 'contato.local.json'), JSON.stringify({ email: privateValue }), 'utf8');
+  writeFileSync(join(root, 'sample.txt'), 'Somente texto público de exemplo.\n', 'utf8');
+  result = run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assertMasked(result, privateValue);
+
+  // Um arquivo privado preparado no Git é denunciado pelo nome, sem abrir seu conteúdo.
+  runGit(['init']);
+  runGit(['add', 'career-data/contato.local.json']);
+  result = run();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.ok(result.stdout.includes('private-file'));
+  assertMasked(result, privateValue);
+
+  // Conteúdo staged é examinado mesmo quando a cópia de trabalho já foi sanitizada.
+  runGit(['reset', '--', 'career-data/contato.local.json']);
+
+  // A staged deletion removes the private blob from the index and must be allowed.
+  const removedPrivate = join(root, 'career-data', 'removed.local.json');
+  writeFileSync(removedPrivate, JSON.stringify({ email: privateValue }), 'utf8');
+  runGit(['add', 'career-data/removed.local.json']);
+  execFileSync('git', ['-c', 'user.name=Anbu Test', '-c', 'user.email=anbu@example.invalid', 'commit', '-m', 'add local fixture'], { cwd: root, stdio: 'ignore' });
+  rmSync(removedPrivate, { force: true });
+  runGit(['add', '-u', 'career-data/removed.local.json']);
+  result = run();
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assertMasked(result, privateValue);
+
+  writeFileSync(join(root, 'staged.txt'), `valor=${cpf}\n`, 'utf8');
+  runGit(['add', 'staged.txt']);
+  writeFileSync(join(root, 'staged.txt'), 'conteúdo atual sem dado sensível\n', 'utf8');
+  result = run();
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.ok(result.stdout.includes('[staged-cpf]'));
+  assertMasked(result, cpf);
+
+  // --strict transforma avisos em falhas; e-mails reservados são ignorados.
+  runGit(['reset', '--', 'staged.txt']);
+  writeFileSync(join(root, 'sample.txt'), 'Contato: ' + 'person@company' + '.corp\n', 'utf8');
+  result = run('--strict');
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assertMasked(result, ['person@company', '.corp'].join(''));
+  writeFileSync(join(root, 'sample.txt'), 'Contato: alex@example.invalid\n', 'utf8');
+  result = run('--strict');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+
+  // --json retorna metadados e nunca valores capturados.
+  writeFileSync(join(root, 'sample.txt'), `CPF=${cpf}\n`, 'utf8');
+  result = run('--json');
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  const parsed = JSON.parse(result.stdout);
+  assert.ok(parsed.findings.some((item) => item.id === 'cpf'));
+  assertMasked(result, cpf);
+
+  // Allowlist malformada é erro de configuração, nunca sucesso silencioso.
+  writeFileSync(join(root, 'career-tools', 'leak-allowlist.json'), '{bad json', 'utf8');
+  result = run();
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  writeFileSync(join(root, 'career-tools', 'leak-allowlist.json'), JSON.stringify({ entries: [] }), 'utf8');
+
+  // --history encontra um valor presente somente em commit anterior.
+  writeFileSync(join(root, 'history.txt'), `CPF=${cpf}\n`, 'utf8');
+  runGit(['add', 'history.txt']);
+  execFileSync('git', ['-c', 'user.name=Anbu Test', '-c', 'user.email=anbu@example.invalid', 'commit', '-m', 'synthetic fixture'], { cwd: root, stdio: 'ignore' });
+  writeFileSync(join(root, 'history.txt'), 'arquivo sanitizado\n', 'utf8');
+  result = run('--history');
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  assert.ok(result.stdout.includes('[history-cpf]'));
+  assertMasked(result, cpf);
+
+  // Argumentos inválidos e raiz inexistente falham com exit 2.
+  result = spawnSync(process.execPath, [scanner, '--unknown'], { encoding: 'utf8' });
+  assert.equal(result.status, 2);
+  result = spawnSync(process.execPath, [scanner, '--root', join(root, 'missing')], { encoding: 'utf8' });
+  assert.equal(result.status, 2);
+
+  console.log('test_leak_scan: ok');
+} finally {
+  rmSync(root, { recursive: true, force: true });
+}

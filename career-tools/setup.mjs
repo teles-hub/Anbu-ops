@@ -1,13 +1,6 @@
 #!/usr/bin/env node
-// setup.mjs — onboarding interativo do Anbu-ops (rode: node career-tools/setup.mjs)
-//
-// Cria:
-//   config.local.json              (raiz do repo; cidade/UF, cargo alvo, trajeto, stack, python, pdf)
-//   career-data/contato.local.json (telefone/e-mail — gravado DIRETO no disco, nunca via chat de IA)
-//
-// Os dois arquivos são *.local.json: ficam só no seu PC e são bloqueados pelo .gitignore.
-// Este script nunca imprime os valores de contato de volta na tela.
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
+// Anbu-ops setup — sensitive contact fields are read without terminal echo.
+import { existsSync, mkdirSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,160 +13,208 @@ const CONTACT_DIR = join(REPO_ROOT, 'career-data');
 const CONTACT_PATH = join(CONTACT_DIR, 'contato.local.json');
 const NIVEIS = ['uso bem', 'básico', 'estudando'];
 
-function isStoreStub(p) {
-  return /microsoft[\\/]windowsapps/i.test(p);
+function isStoreStub(candidate) {
+  return /microsoft[\\/]windowsapps/i.test(candidate);
 }
-
 function tryPython(candidate) {
   if (!candidate || isStoreStub(candidate)) return null;
-  const r = spawnSync(candidate, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true });
-  return r.status === 0 ? candidate : null;
+  const result = spawnSync(candidate, ['-c', 'print(1)'], { encoding: 'utf8', windowsHide: true, timeout: 5000 });
+  return result.status === 0 ? candidate : null;
 }
-
-function probePython(rl) {
-  const candidates = [
-    process.env.ANBU_PYTHON,
-    'python3',
-    'python',
-    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Python', 'bin', 'python.exe') : null,
-  ].filter(Boolean);
-  for (const c of candidates) {
-    const found = tryPython(c);
+function probePython() {
+  const candidates = [process.env.ANBU_PYTHON, 'python3', 'python',
+    process.env.LOCALAPPDATA ? join(process.env.LOCALAPPDATA, 'Python', 'bin', 'python.exe') : null].filter(Boolean);
+  for (const candidate of candidates) {
+    const found = tryPython(candidate);
     if (found) return found;
   }
   return null;
 }
-
 async function ask(rl, question, { fallback = '' } = {}) {
   const suffix = fallback ? ` [${fallback}]` : '';
   const answer = (await rl.question(`${question}${suffix}: `)).trim();
   return answer || fallback;
 }
-
-function parsePrefixes(s) {
-  return s.split(/[,\s;]+/).map((x) => x.replace(/\D/g, '').slice(0, 3)).filter((x) => x.length === 3);
+function parsePrefixes(value) {
+  return value.split(/[,\s;]+/).map((item) => item.replace(/\D/g, '').slice(0, 3)).filter((item) => item.length === 3);
 }
-
-function parseLimited(s) {
-  return s.split(/[,\s;]+/).map((x) => x.trim()).filter(Boolean).map((x) => {
-    const [prefixo, max] = x.split(':');
-    return { prefixo: (prefixo || '').replace(/\D/g, '').slice(0, 3), max_dias: Math.max(1, parseInt(max, 10) || 2) };
-  }).filter((x) => x.prefixo.length === 3);
+function parseLimited(value) {
+  return value.split(/[,\s;]+/).map((item) => item.trim()).filter(Boolean).map((item) => {
+    const [prefix, maximum] = item.split(':');
+    const days = Number.parseInt(maximum, 10);
+    return { prefixo: (prefix || '').replace(/\D/g, '').slice(0, 3), max_dias: Number.isInteger(days) && days > 0 ? days : 2 };
+  }).filter((item) => item.prefixo.length === 3);
 }
+function parseList(value) { return value.split(/[,;]+/).map((item) => item.trim()).filter(Boolean); }
 
-function parseList(s) {
-  return s.split(/[,;]+/).map((x) => x.trim()).filter(Boolean);
+export async function readHidden(question) {
+  const input = process.stdin;
+  if (!input.isTTY || typeof input.setRawMode !== 'function') {
+    process.stdout.write('Entrada segura de contato exige um terminal interativo. Contato não coletado.\n');
+    return null;
+  }
+  return new Promise((resolvePromise, rejectPromise) => {
+    let value = '';
+    let finished = false;
+    const wasRaw = Boolean(input.isRaw);
+    const decoder = new TextDecoder('utf-8');
+    const terminalState = process.platform === 'win32' ? null : spawnSync('stty', ['-g'], {
+      encoding: 'utf8', stdio: ['inherit', 'pipe', 'ignore'], timeout: 2000,
+    });
+    const restoreTerminal = terminalState && terminalState.status === 0 ? terminalState.stdout.trim() : null;
+    const finish = (error = null) => {
+      if (finished) return;
+      finished = true;
+      input.removeListener('data', onData);
+      try { input.setRawMode(wasRaw); } catch { /* best-effort restore */ }
+      if (restoreTerminal) {
+        spawnSync('stty', [restoreTerminal], { stdio: ['inherit', 'ignore', 'ignore'], timeout: 2000 });
+      }
+      input.pause();
+      process.stdout.write('\n');
+      if (error) rejectPromise(error); else resolvePromise(value.trim());
+    };
+    const onData = (chunk) => {
+      const text = decoder.decode(chunk, { stream: true });
+      for (const char of text) {
+        if (char === '\u0003') { finish(new Error('Operação cancelada pelo usuário.')); return; }
+        if (char === '\r' || char === '\n') { finish(); return; }
+        if (char === '\u0004') { finish(); return; }
+        if (char === '\u007f' || char === '\b') {
+          const points = Array.from(value);
+          points.pop();
+          value = points.join('');
+          continue;
+        }
+        if (char >= ' ' && char !== '\u007f') value += char;
+      }
+    };
+    try {
+      input.setRawMode(true);
+      if (process.platform !== 'win32' && restoreTerminal) {
+        const echoOff = spawnSync('stty', ['-echo'], { stdio: ['inherit', 'ignore', 'ignore'], timeout: 2000 });
+        if (echoOff.status !== 0) throw new Error('terminal echo mode could not be disabled');
+      }
+      process.stdout.write(`${question}: `);
+      input.on('data', onData);
+      input.resume();
+    } catch {
+      finish(new Error('Não foi possível ativar a entrada oculta no terminal.'));
+    }
+  });
 }
-
+function validateContact(phone, email) {
+  const phoneDigits = phone.replace(/\D/g, '');
+  const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+  return phoneDigits.length >= 8 && phoneDigits.length <= 15 && emailPattern.test(email) && email.length <= 254;
+}
 async function askContact(rl) {
-  console.log('\nContato (gravação local no disco; os valores não aparecem de volta na tela).');
-  const telefone = await ask(rl, 'Telefone (formato livre; "pular" para não gravar agora)');
-  if (telefone.toLowerCase() === 'pular') return null;
-  const email = await ask(rl, 'E-mail');
-  if (!telefone || !email) {
-    console.log('Telefone/e-mail vazios: contato NÃO gravado. Rode este setup de novo quando quiser.');
+  if (existsSync(CONTACT_PATH)) {
+    const overwrite = (await ask(rl, 'Já existe um contato local. Substituir? (s/N)')).toLowerCase();
+    if (!['s', 'sim'].includes(overwrite)) {
+      process.stdout.write('Contato existente preservado.\n');
+      return null;
+    }
+  }
+  // readline must be closed before switching stdin to raw mode.
+  rl.close();
+  process.stdout.write('\nContato: os caracteres digitados não serão exibidos.\n');
+  const telefone = await readHidden('Telefone');
+  if (telefone === null || !telefone) {
+    process.stdout.write('Contato não coletado; nenhum arquivo de contato foi alterado.\n');
+    return null;
+  }
+  const email = await readHidden('E-mail');
+  if (email === null || !email || !validateContact(telefone, email)) {
+    process.stdout.write('Contato inválido ou incompleto; nenhum arquivo de contato foi alterado.\n');
     return null;
   }
   return { telefone, email };
 }
-
+function writeJsonAtomically(path, value, { privateFile = false } = {}) {
+  const directory = dirname(path);
+  mkdirSync(directory, { recursive: true, mode: privateFile ? 0o700 : 0o755 });
+  // A temporary file must remain covered by the *.local.json ignore rule even
+  // if the process is interrupted before the atomic rename.
+  const temporary = `${path}.tmp-${process.pid}-${Date.now()}.local.json`;
+  try {
+    writeFileSync(temporary, `${JSON.stringify(value, null, 2)}\n`, {
+      encoding: 'utf8', mode: privateFile ? 0o600 : 0o644, flag: 'wx',
+    });
+    renameSync(temporary, path);
+  } catch (error) {
+    try { if (existsSync(temporary)) unlinkSync(temporary); } catch { /* cleanup best effort */ }
+    throw error;
+  }
+}
+function writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies) {
+  const config = { cidade: city, uf: state.toUpperCase().slice(0, 2), cargo_alvo: targetRole,
+    tecnologias: technologies, trajeto: commute, pdf_engine: pdfEngine };
+  if (python) config.python = python;
+  writeJsonAtomically(CONFIG_PATH, config, { privateFile: true });
+  process.stdout.write('config.local.json gravado.\n');
+}
 async function main() {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
-  console.log('=== Anbu-ops — setup ===');
-  console.log('Tudo que este setup grava fica apenas no seu computador (*.local.json são gitignored).');
-
-  // 1. Pré-requisitos
-  console.log('\n[1/5] Pré-requisitos');
-  console.log('  Node: ok (você está rodando este script com Node).');
-  let python = probePython();
-  if (!python) {
-    python = await ask(rl, 'Python não achado no PATH. Caminho completo do python (vazio = sem Python)');
-  }
-  if (python) python = tryPython(python) || '';
-  console.log(python ? '  Python: ok' : '  Python: ausente (humanizador/check-facts em Python ficam indisponíveis)');
-  const pdfEngine = await ask(rl, '  Motor de PDF (playwright | pypdf | latex | nenhum) — apenas metadado; nenhum código compila PDF', { fallback: 'nenhum' });
-
-  // 2. Identidade de busca (baixo risco)
-  console.log('\n[2/5] Alvos (dados de baixo risco)');
-  const cidade = await ask(rl, 'Cidade');
-  const uf = await ask(rl, 'UF (sigla)');
-  const cargoAlvo = await ask(rl, 'Cargo alvo (ex.: Dev Backend Júnior)');
-
-  // 3. Regra de trajeto (parametrizada; nada é pré-preenchido)
-  console.log('\n[3/5] Regra de trajeto (CEPs e bairros são SEUS; deixe vazio o que não usar)');
-  const trajeto = {
-    verde_prefixos: parsePrefixes(await ask(rl, 'Prefixos de CEP verdes (3 dígitos, vírgula)')),
-    amarelo_prefixos: parsePrefixes(await ask(rl, 'Prefixos amarelos (híbrido 1–2x ok, 3+ vira vermelho)')),
-    vermelho_prefixos: parsePrefixes(await ask(rl, 'Prefixos vermelhos (só remoto)')),
-    verde_limitado: parseLimited(await ask(rl, 'Verde limitado PREFIXO:MAX_DIAS (ex.: 111:2 — além disso vira amarelo)')),
-    bairros: {
-      verde: parseList(await ask(rl, 'Bairros verdes')),
-      amarelo: parseList(await ask(rl, 'Bairros amarelos')),
-      vermelho: parseList(await ask(rl, 'Bairros vermelhos')),
-    },
-  };
-
-  // 4. Inventário de tecnologias
-  console.log('\n[4/5] Inventário de tecnologias (nome + nível: uso bem | básico | estudando)');
-  const tecnologias = [];
-  for (;;) {
-    const nome = await ask(rl, `Tech ${tecnologias.length + 1} (vazio = terminar)`);
-    if (!nome) break;
-    let nivel = '';
-    while (!NIVEIS.includes(nivel)) {
-      nivel = (await ask(rl, `  Nível de "${nome}" (${NIVEIS.join(' / ')})`)).toLowerCase();
+  try {
+    process.stdout.write('=== Anbu-ops — setup ===\n');
+    process.stdout.write('Configurações locais são gravadas neste computador.\n');
+    process.stdout.write('\n[1/5] Pré-requisitos\nNode.js: ok.\n');
+    let python = probePython();
+    if (!python) python = await ask(rl, 'Python não encontrado. Caminho do Python (vazio = sem Python)');
+    if (python) python = tryPython(python) || '';
+    process.stdout.write(python ? 'Python: ok.\n' : 'Python: ausente; recursos Python ficarão indisponíveis.\n');
+    const pdfEngine = await ask(rl, 'Motor de PDF (playwright | pypdf | latex | nenhum) — metadado, sem compilação embutida', { fallback: 'nenhum' });
+    process.stdout.write('\n[2/5] Alvos de busca\n');
+    const city = await ask(rl, 'Cidade');
+    const state = await ask(rl, 'UF');
+    const targetRole = await ask(rl, 'Cargo alvo');
+    process.stdout.write('\n[3/5] Regras de trajeto (deixe em branco o que não utilizar)\n');
+    const commute = {
+      verde_prefixos: parsePrefixes(await ask(rl, 'Prefixos de CEP verdes (3 dígitos, separados por vírgula)')),
+      amarelo_prefixos: parsePrefixes(await ask(rl, 'Prefixos amarelos')),
+      vermelho_prefixos: parsePrefixes(await ask(rl, 'Prefixos vermelhos')),
+      verde_limitado: parseLimited(await ask(rl, 'Verde limitado PREFIXO:MAX_DIAS')),
+      bairros: {
+        verde: parseList(await ask(rl, 'Bairros verdes')),
+        amarelo: parseList(await ask(rl, 'Bairros amarelos')),
+        vermelho: parseList(await ask(rl, 'Bairros vermelhos')),
+      },
+    };
+    process.stdout.write('\n[4/5] Inventário de tecnologias\n');
+    const technologies = [];
+    for (;;) {
+      const name = await ask(rl, `Tecnologia ${technologies.length + 1} (vazio = terminar)`);
+      if (!name) break;
+      let level = '';
+      while (!NIVEIS.includes(level)) level = (await ask(rl, `Nível (${NIVEIS.join(' / ')})`)).toLowerCase();
+      technologies.push({ nome: name, nivel: level });
     }
-    tecnologias.push({ nome, nivel });
-  }
-
-  // 5. Contato — gravado direto no disco
-  console.log('\n[5/5] Contato');
-  const contato = await askContact(rl);
-
-  // Gravações
-  if (existsSync(CONFIG_PATH)) {
-    const sobrescrever = (await ask(rl, 'config.local.json já existe. Sobrescrever? (s/N)')).toLowerCase();
-    if (!['s', 'sim'].includes(sobrescrever)) {
-      console.log('config.local.json mantido sem alterações.');
-    } else {
-      writeConfig(python, pdfEngine, cidade, uf, cargoAlvo, trajeto, tecnologias);
+    if (existsSync(CONFIG_PATH)) {
+      const overwrite = (await ask(rl, 'config.local.json já existe. Substituir? (s/N)')).toLowerCase();
+      if (!['s', 'sim'].includes(overwrite)) process.stdout.write('Configuração existente preservada.\n');
+      else writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies);
+    } else writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies);
+    process.stdout.write('\n[5/5] Contato local\n');
+    const contact = await askContact(rl);
+    if (contact) {
+      writeJsonAtomically(CONTACT_PATH, contact, { privateFile: true });
+      process.stdout.write('contato.local.json gravado com permissões restritas quando suportadas pelo sistema.\n');
     }
-  } else {
-    writeConfig(python, pdfEngine, cidade, uf, cargoAlvo, trajeto, tecnologias);
+    process.stdout.write('\nSetup concluído. Execute node career-tools/sync-agents.mjs para sincronizar as pontes.\n');
+  } finally {
+    try { rl.close(); } catch { /* already closed before hidden input */ }
   }
-
-  if (contato) {
-    mkdirSync(CONTACT_DIR, { recursive: true });
-    writeFileSync(CONTACT_PATH, JSON.stringify(contato, null, 2) + '\n', 'utf8');
-    console.log(`contato.local.json gravado em ${join('career-data', 'contato.local.json')} (valores não exibidos).`);
-  }
-
-  console.log('\nSetup concluído. Rode `node career-tools/sync-agents.mjs` para gerar as pontes do seu agente.');
-  rl.close();
-}
-
-function writeConfig(python, pdfEngine, cidade, uf, cargoAlvo, trajeto, tecnologias) {
-  const config = {
-    cidade,
-    uf: uf.toUpperCase().slice(0, 2),
-    cargo_alvo: cargoAlvo,
-    tecnologias,
-    trajeto,
-    pdf_engine: pdfEngine,
-  };
-  if (python) config.python = python;
-  writeFileSync(CONFIG_PATH, JSON.stringify(config, null, 2) + '\n', 'utf8');
-  console.log(`config.local.json gravado (${join('.', 'config.local.json')}).`);
 }
 
 function isMain() {
   if (!process.argv[1]) return false;
   return resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
 }
-
 if (isMain()) {
-  main().catch((e) => {
-    console.error(`setup: ${e.message}`);
-    process.exit(2);
+  main().catch(() => {
+    // Do not print raw exception text: filesystem errors can contain private paths.
+    process.stderr.write('setup: operação interrompida ou falha local; nenhum valor de contato foi exibido.\n');
+    process.exitCode = 2;
   });
 }

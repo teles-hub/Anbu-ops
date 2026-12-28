@@ -1,0 +1,65 @@
+# Security and privacy
+
+This document describes the intended protections and their limits. Anbu-ops is a local-first set of scripts and agent instructions; it is not a sandbox, a secrets manager, or a guarantee that data will never leave the computer.
+
+## Data model
+
+- `config.local.json`, real `*.local.json` files, and `career-data/` are local data and must stay out of Git.
+- `examples/` contains synthetic fixtures for documentation and tests.
+- `career-data/contato.local.json` is read by `render-cv-local.mjs` to replace `{{TELEFONE}}` and `{{EMAIL}}`.
+- The renderer writes to a file by default. Use `--stdout` only in a controlled local session: stdout may be captured by a terminal, agent, shell, logs, or automation.
+
+## Agent limitations
+
+Instructions in `AGENTS.md`, skills, and agent rules guide behavior but are not operating-system access controls. `.gitignore` prevents accidental commits; it does not prevent filesystem reads by processes that already have permission.
+
+To reduce agent access:
+
+1. Configure the agent sandbox/permissions to deny reads of `career-data/**`, `*.local.json`, `config.local.json`, and the output directory containing the rendered résumé.
+2. Run `render-cv-local.mjs` outside the agent context when the agent must not access the contact file.
+3. Do not send the final résumé containing personal data to an agent or remote model unless you accept the provider's data processing.
+4. Keep the output directory outside indexed, synced, or shared folders unless needed.
+
+The availability and semantics of these restrictions vary across OpenCode, Claude Code, Codex, Cursor, and other agents. Do not assume that a prompt instruction is equivalent to a technical restriction.
+
+## Hidden setup input
+
+In an interactive terminal, phone and e-mail are read without character echo. In non-TTY environments, contact collection is skipped; there is no visible-input fallback. Terminal input hiding does not protect against keyloggers, monitoring software, external terminal history, or a compromised system.
+
+Contact files are written with restrictive mode bits on POSIX systems when supported. On Windows, effective permissions depend on inherited directory ACLs and the user account.
+
+## Leak scanner
+
+Run:
+
+```sh
+node career-tools/leak-scan.mjs
+node career-tools/leak-scan.mjs --strict
+node career-tools/leak-scan.mjs --history
+```
+
+The scanner reports only relative path, line, rule, and category; it must not print matched values. It checks shareable text files, detects private files present in the Git index (tracked or newly staged), and scans staged content so a sanitized working copy cannot hide a sensitive blob already in the index.
+
+`--strict` turns warnings into failures. Warnings can be false positives and must be reviewed; do not silence entire categories with broad allowlist entries. Allowlist entries must be restricted to a file, rule, and content hash, with a reason.
+
+`--history` examines paths changed in commits available locally. Detection is heuristic; it does not guarantee detection of every secret, does not fetch remote history missing from the clone, and does not replace specialized tools. Binary formats such as PDFs, images, archives, and executables are not content-scanned.
+
+If a real credential appears in the repository or its history, treat it as compromised: revoke/rotate it with the provider before considering history cleanup. Removing the value from the current commit does not invalidate the credential or erase clones, caches, or forks.
+
+## Threat model and limitations
+
+- An agent with broad filesystem access can read local files regardless of `.gitignore` or `AGENTS.md`.
+- A remote model may receive content included in prompts or attached files, subject to the product and provider settings.
+- The renderer can create a file containing personal data; protecting that file and controlling who reads it remain local configuration responsibilities.
+- The scanner does not OCR images/PDFs and does not interpret every binary format or encoding.
+- CPF/CNPJ syntax/check-digit validation does not establish ownership or prove that an identifier belongs to a real person.
+- No heuristic tool removes the need for human review before publishing changes.
+
+## Before publishing
+
+1. Review `git status --short`.
+2. Run the test suite.
+3. Run `node career-tools/leak-scan.mjs --strict` and review all warnings.
+4. Inspect `git diff --cached` before committing.
+5. Stage explicit paths; avoid `git add .` and `git add -A`.
+6. Never publish credentials or local data files.

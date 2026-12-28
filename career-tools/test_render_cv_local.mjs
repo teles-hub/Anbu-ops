@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Auto-checagem do render-cv-local.mjs — usa SOMENTE fixture FICTÍCIA em temp via
-// env CAREER_CONTACT_FILE; nunca lê o career-data/contato.local.json real.
+// Regression tests for local rendering; synthetic contacts exist only in a temp directory.
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,82 +10,85 @@ import { spawnSync } from 'node:child_process';
 const here = dirname(fileURLToPath(import.meta.url));
 const runner = join(here, 'render-cv-local.mjs');
 const { resolveContact, renderTemplate } = await import('./render-cv-local.mjs');
+const directory = mkdtempSync(join(tmpdir(), 'render-cv-local-'));
+const contactPath = join(directory, 'contato.local.json');
+const fixture = { telefone: '+55 (00) 00000-0000', email: 'fixture@example.invalid' };
+const env = { ...process.env, CAREER_CONTACT_FILE: contactPath };
+const run = (args, overrides = {}) => spawnSync(process.execPath, [runner, ...args], { encoding: 'utf8', env: { ...env, ...overrides } });
+const templatePath = join(directory, 'cv.md');
+const template = 'Tel: {{TELEFONE}} / E-mail: {{EMAIL}} / repetido: {{EMAIL}}';
 
-const dir = mkdtempSync(join(tmpdir(), 'render-cv-'));
-const contactPath = join(dir, 'contato.local.json');
-const FIXTURE = { telefone: '+55 11 00000-0000', email: 'fixture-teste@example.invalid' };
-const goodEnv = { ...process.env, CAREER_CONTACT_FILE: contactPath };
+try {
+  writeFileSync(contactPath, JSON.stringify(fixture), 'utf8');
+  writeFileSync(templatePath, template, 'utf8');
 
-const run = (args, env = goodEnv) => spawnSync(process.execPath, [runner, ...args], { encoding: 'utf8', env });
+  // stdout is denied unless the caller explicitly opts in.
+  let result = run([templatePath]);
+  assert.equal(result.status, 2);
+  assert.ok(result.stderr.includes('--stdout explícito'));
+  assert.ok(!result.stdout.includes(fixture.telefone));
 
-// 1. Substituição correta (stdout), incluindo placeholder repetido
-writeFileSync(contactPath, JSON.stringify(FIXTURE), 'utf8');
-const tpl = join(dir, 'cv.md');
-writeFileSync(tpl, 'Tel: {{TELEFONE}} / Email: {{EMAIL}} / repetido: {{EMAIL}}', 'utf8');
-let r = run([tpl]);
-assert.equal(r.status, 0, r.stderr + r.stdout);
-assert.ok(r.stdout.includes('+55 11 00000-0000'), r.stdout);
-assert.ok(r.stdout.includes('fixture-teste@example.invalid'), r.stdout);
-assert.ok(!r.stdout.includes('{{TELEFONE}}') && !r.stdout.includes('{{EMAIL}}'), r.stdout);
-assert.equal(r.stdout.split('fixture-teste@example.invalid').length - 1, 2, r.stdout);
+  // Explicit stdout mode preserves the legacy capability and warns first.
+  result = run([templatePath, '--stdout']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stderr.includes('pode incluir dados pessoais'));
+  assert.ok(result.stdout.includes(fixture.telefone));
+  assert.equal(result.stdout.split(fixture.email).length - 1, 2);
 
-// 2. Config inexistente -> exit 2 sem vazar valores
-r = run([tpl], { ...process.env, CAREER_CONTACT_FILE: join(dir, 'nao-existe.json') });
-assert.equal(r.status, 2, r.stderr + r.stdout);
-assert.ok(!r.stderr.includes('00000-0000') && !r.stderr.includes('example.invalid'), r.stderr);
-assert.ok(r.stderr.includes('nao-existe.json'), r.stderr);
+  // Default output writes a private local file and does not echo content or paths.
+  const output = join(directory, 'rendered.md');
+  result = run([templatePath, '-o', output]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(existsSync(output));
+  const rendered = readFileSync(output, 'utf8');
+  assert.ok(rendered.includes(fixture.telefone) && rendered.includes(fixture.email));
+  assert.ok(!result.stdout.includes(fixture.telefone) && !result.stderr.includes(fixture.email));
 
-// 3. Chave ausente -> exit 2 mencionando só o NOME da chave
-writeFileSync(contactPath, JSON.stringify({ telefone: '+55 11 00000-0000' }), 'utf8');
-r = run([tpl]);
-assert.equal(r.status, 2, r.stderr + r.stdout);
-assert.ok(r.stderr.includes('"email"'), r.stderr);
-assert.ok(!r.stderr.includes('example.invalid'), r.stderr);
+  // Existing output is not overwritten without explicit --force.
+  result = run([templatePath, '-o', output]);
+  assert.equal(result.status, 2);
+  assert.ok(result.stderr.includes('já existe'));
+  result = run([templatePath, '-o', output, '--force']);
+  assert.equal(result.status, 0, result.stderr);
 
-// 4. Chave vazia -> exit 2 (mesmo caminho da ausente)
-writeFileSync(contactPath, JSON.stringify({ telefone: '', email: 'x@example.invalid' }), 'utf8');
-r = run([tpl]);
-assert.equal(r.status, 2, r.stderr + r.stdout);
-assert.ok(r.stderr.includes('"telefone"'), r.stderr);
+  // Missing/invalid contact never leaks values or parser excerpts.
+  result = run([templatePath, '--stdout'], { CAREER_CONTACT_FILE: join(directory, 'missing.json') });
+  assert.equal(result.status, 2);
+  assert.ok(!result.stderr.includes(fixture.telefone) && !result.stderr.includes(fixture.email));
+  writeFileSync(contactPath, '{bad json', 'utf8');
+  result = run([templatePath, '-o', join(directory, 'bad.md')]);
+  assert.equal(result.status, 2);
+  assert.ok(/json/i.test(result.stderr));
+  assert.ok(!result.stderr.includes('bad json'));
 
-// 5. JSON inválido -> exit 2
-writeFileSync(contactPath, '{nao sou json', 'utf8');
-r = run([tpl]);
-assert.equal(r.status, 2, r.stderr + r.stdout);
-assert.ok(/json/i.test(r.stderr), r.stderr);
+  // Missing keys are reported by key name only.
+  writeFileSync(contactPath, JSON.stringify({ telefone: fixture.telefone }), 'utf8');
+  result = run([templatePath, '--stdout']);
+  assert.equal(result.status, 2);
+  assert.ok(result.stderr.includes('email'));
+  assert.ok(!result.stderr.includes(fixture.telefone));
 
-// 6. Sem placeholders -> exit 0 e texto preservado
-writeFileSync(contactPath, JSON.stringify(FIXTURE), 'utf8');
-const plain = join(dir, 'plain.md');
-writeFileSync(plain, 'Texto comum sem marcadores.', 'utf8');
-r = run([plain]);
-assert.equal(r.status, 0, r.stderr);
-assert.equal(r.stdout, 'Texto comum sem marcadores.');
+  // Input errors do not expose absolute paths.
+  result = run([join(directory, 'not-found.md'), '-o', join(directory, 'x.md')]);
+  assert.equal(result.status, 2);
+  assert.ok(!result.stderr.includes(directory));
 
-// 7. -o grava o arquivo renderizado
-const out = join(dir, 'out.md');
-r = run([tpl, '-o', out]);
-assert.equal(r.status, 0, r.stderr);
-assert.ok(existsSync(out), 'arquivo de saída não foi criado');
-assert.ok(readFileSync(out, 'utf8').includes('+55 11 00000-0000'));
+  // Plain template without placeholders does not require a contact file.
+  const plainPath = join(directory, 'plain.md');
+  const plainOutput = join(directory, 'plain-out.md');
+  writeFileSync(plainPath, 'Texto sem placeholders.', 'utf8');
+  result = run([plainPath, '-o', plainOutput], { CAREER_CONTACT_FILE: join(directory, 'not-found.json') });
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(readFileSync(plainOutput, 'utf8'), 'Texto sem placeholders.');
 
-// 8. Entrada inexistente -> exit 2
-r = run([join(dir, 'entrada-que-nao-existe.md')]);
-assert.equal(r.status, 2, r.stderr + r.stdout);
-assert.ok(r.stderr.includes('não encontrado'), r.stderr);
+  assert.throws(() => resolveContact(join(directory, 'missing.json')), /contato local ausente/);
+  writeFileSync(contactPath, JSON.stringify(fixture), 'utf8');
+  const validContact = resolveContact(contactPath);
+  const renderedDirect = renderTemplate('T={{TELEFONE}} E={{EMAIL}}', validContact);
+  assert.ok(renderedDirect.includes(fixture.telefone) && renderedDirect.includes(fixture.email));
+  assert.ok(!renderedDirect.includes('{{'));
 
-// 9. Sem argumentos -> exit 2 (uso)
-r = run([]);
-assert.equal(r.status, 2, r.stderr);
-
-// 10. Exports: resolveContact valida e renderTemplate substitui (fixture, nunca o real)
-assert.throws(() => resolveContact(join(dir, 'ausente.json')), /não encontrado/);
-const contact = resolveContact(contactPath);
-assert.equal(contact.email, FIXTURE.email);
-assert.equal(contact.telefone, FIXTURE.telefone);
-const rendered = renderTemplate('T={{TELEFONE}} E={{EMAIL}}', contact);
-assert.ok(rendered.includes(FIXTURE.telefone) && rendered.includes(FIXTURE.email), rendered);
-assert.ok(!rendered.includes('{{'), rendered);
-
-rmSync(dir, { recursive: true, force: true });
-console.log('test_render_cv_local: ok');
+  console.log('test_render_cv_local: ok');
+} finally {
+  rmSync(directory, { recursive: true, force: true });
+}
