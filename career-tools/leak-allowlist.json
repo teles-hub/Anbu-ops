@@ -1,0 +1,126 @@
+{
+  "version": "1.0",
+  "note": "Exceções cirúrgicas para fixtures/imports/URLs de código vendored (third_party/). Cada entrada casa EXATAMENTE (arquivo + id da regra + sha256(prefixo12 do trecho)); qualquer outro hit continua FAIL. Nunca contém o literal do hit.",
+  "entries": [
+    {
+      "file": "career-tools/path-resolver.mjs",
+      "id": "caminho-windows",
+      "sha": "af7ea99f2a7d",
+      "reason": "comentário de documentação do upstream sobre nome curto 8.3 do Windows"
+    },
+    {
+      "file": "third_party/ai-job-search/tools/install_portal_clis.py",
+      "id": "caminho-home",
+      "sha": "61193b069d3d",
+      "reason": "fixture ou comentário de caminho/teste do upstream (sem dado pessoal do mantenedor)"
+    },
+    {
+      "file": "third_party/career-ops/history-ats-seeds.mjs",
+      "id": "caminho-home",
+      "sha": "b3d7203dc52a",
+      "reason": "fixture ou comentário de caminho/teste do upstream (sem dado pessoal do mantenedor)"
+    },
+    {
+      "file": "third_party/career-ops/path-resolver.mjs",
+      "id": "caminho-windows",
+      "sha": "af7ea99f2a7d",
+      "reason": "fixture de caminho Windows em teste upstream de scrubbing"
+    },
+    {
+      "file": "third_party/career-ops/providers/csod.mjs",
+      "id": "caminho-home",
+      "sha": "b3d7203dc52a",
+      "reason": "fixture ou comentário de caminho/teste do upstream (sem dado pessoal do mantenedor)"
+    },
+    {
+      "file": "third_party/career-ops/tests/reconcile-pipeline-scores.test.mjs",
+      "id": "caminho-home",
+      "sha": "d864e30c314d",
+      "reason": "fixture ou comentário de caminho/teste do upstream (sem dado pessoal do mantenedor)"
+    },
+    {
+      "file": "third_party/career-ops/tests/skill-proof.test.mjs",
+      "id": "caminho-home",
+      "sha": "c0bd14e65ed2",
+      "reason": "fixture/assert de teste upstream com caminho fictício"
+    },
+    {
+      "file": "third_party/career-ops/web/src/lib/report/scrub.mjs",
+      "id": "caminho-home",
+      "sha": "e281f5bf51b8",
+      "reason": "fixture ou comentário de caminho/teste do upstream (sem dado pessoal do mantenedor)"
+    },
+    {
+      "file": "third_party/career-ops/web/tests/lib/data-root-gate.test.mjs",
+      "id": "caminho-home",
+      "sha": "f9e409c5c16e",
+      "reason": "fixture ou comentário de caminho/teste do upstream (sem dado pessoal do mantenedor)"
+    },
+    {
+      "file": "third_party/career-ops/web/tests/lib/gemini-fencing.test.mjs",
+      "id": "caminho-home",
+      "sha": "29ce385229e8",
+      "reason": "fixture/assert de teste upstream com caminho fictício"
+    },
+    {
+      "file": "third_party/career-ops/web/tests/lib/jd-upload.test.mjs",
+      "id": "caminho-home",
+      "sha": "c0bd14e65ed2",
+      "reason": "fixture/assert de teste upstream com caminho fictício"
+    },
+    {
+      "file": "third_party/career-ops/web/tests/lib/report-scrub.test.mjs",
+      "id": "caminho-home",
+      "sha": "e281f5bf51b8",
+      "reason": "fixture ou comentário de caminho/teste do upstream (sem dado pessoal do mantenedor)"
+    },
+    {
+      "file": "third_party/career-ops/web/tests/lib/report-scrub.test.mjs",
+      "id": "caminho-windows",
+      "sha": "af7ea99f2a7d",
+      "reason": "fixture de caminho Windows em teste upstream de scrubbing"
+    },
+    {
+      "file": "third_party/career-ops/web/tests/lib/report-scrub.test.mjs",
+      "id": "token-aws",
+      "sha": "1a5d44a2dca1",
+      "reason": "fixture de token falso no teste upstream de scrubbing de segredos"
+    },
+    {
+      "file": "third_party/career-ops/web/tests/lib/report-scrub.test.mjs",
+      "id": "token-github",
+      "sha": "1e9952852799",
+      "reason": "fixture de token falso no teste upstream de scrubbing de segredos"
+    },
+    {
+      "file": "third_party/career-ops/web/tests/lib/report-scrub.test.mjs",
+      "id": "token-github",
+      "sha": "a928368c270b",
+      "reason": "fixture de token falso no teste upstream de scrubbing de segredos"
+    },
+    {
+      "file": "third_party/career-ops/web/tests/lib/report-scrub.test.mjs",
+      "id": "token-slack",
+      "sha": "7afda09eac5b",
+      "reason": "fixture de token falso no teste upstream de scrubbing de segredos"
+    },
+    {
+      "file": "third_party/career-ops/web/tests/lib/template-files.test.mjs",
+      "id": "caminho-home",
+      "sha": "7c7d7d86f093",
+      "reason": "fixture/assert de teste upstream com caminho fictício"
+    },
+    {
+      "file": "third_party/career-ops/web/tests/lib/tracker-delete-output.test.mjs",
+      "id": "caminho-home",
+      "sha": "f9e409c5c16e",
+      "reason": "fixture/assert de teste upstream com caminho fictício"
+    },
+    {
+      "file": "third_party/career-ops/web/tests/lib/web-service.test.mjs",
+      "id": "caminho-home",
+      "sha": "c0e2ac46d2b7",
+      "reason": "fixture/assert de teste upstream com caminho fictício"
+    }
+  ]
+}

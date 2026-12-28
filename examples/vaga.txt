@@ -1,0 +1,7 @@
+Vaga (EXEMPLO FICTÍCIO): Dev Backend Júnior
+
+Requisitos: Java, SQL, Git. Desejável: Python, AWS.
+Modalidade: híbrido 2x/semana no bairro Vila Exemplo (CEP 11111-000).
+Bolsa: a combinar.
+
+Este texto é um exemplo fictício para testes do pipeline (guard → matching → humanizador → check-facts).

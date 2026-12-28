@@ -1,0 +1,39 @@
+# Dados locais — nunca commitar (setup.mjs grava aqui)
+*.local.json
+!examples/**/contato.local.json
+!examples/**/config.local.json
+
+# Dados reais de carreira e saídas geradas
+/career-data/
+/output/
+*.pdf
+!third_party/career-ops/tests/fixtures/saved-posting.pdf
+
+# Segredos
+.env
+.env.*
+!.env.example
+secrets.json
+.secrets/
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Pontes geradas por sync-agents.mjs (regerar com `node career-tools/sync-agents.mjs`)
+opencode.json
+/GEMINI.md
+/CONVENTIONS.md
+.clinerules
+/.claude/
+/.cursor/
+/.windsurf/
+.github/copilot-instructions.md
+
+# Python / Node
+__pycache__/
+node_modules/
+
+# SO
+.DS_Store
+Thumbs.db

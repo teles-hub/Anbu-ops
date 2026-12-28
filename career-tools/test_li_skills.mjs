@@ -1,0 +1,82 @@
+#!/usr/bin/env node
+// Auto-checagem das skills/ + AGENTS.md + guarda funcional + encadeado
+// humanize→check-facts (tudo com fixtures fictícias em %TEMP%).
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, '..');
+const tmp = mkdtempSync(join(tmpdir(), 'li-skills-anbu-'));
+const runPy = (args) => spawnSync(process.execPath, [join(here, 'run-python.mjs'), ...args], { encoding: 'utf8' });
+const runNode = (args, opts = {}) => spawnSync(process.execPath, args, { encoding: 'utf8', cwd: opts.cwd || root, input: opts.input });
+const { resolvePython } = await import('./run-python.mjs');
+
+try {
+  // 1. skills/li-human completa e coerente
+  const skill = readFileSync(join(root, 'skills', 'li-human', 'SKILL.md'), 'utf8');
+  assert.ok(/^---\nname: li-human\n/m.test(skill), 'frontmatter name: li-human');
+  assert.ok(skill.includes('description:'), 'frontmatter description');
+  assert.ok(skill.includes('run-python.mjs'), 'invoca via run-python');
+  assert.ok(!/python3\s+\w/.test(skill), 'sem python3 solto');
+  assert.ok(!/python\s+humanize/.test(skill), 'sem python solto');
+  for (const f of ['humanize.py', 'detect.py', 'slop.json']) {
+    assert.ok(existsSync(join(root, 'skills', 'li-human', f)), 'falta ' + f);
+  }
+  const slop = JSON.parse(readFileSync(join(root, 'skills', 'li-human', 'slop.json'), 'utf8'));
+  assert.ok(slop.words.length + slop.phrases.length >= 100, 'léxico >= 100 termos');
+  const lexicon = JSON.stringify(slop).toLowerCase();
+  for (const term of ['robusto', 'escalável', 'mergulhe', 'transformador', 'alavancar']) {
+    assert.ok(lexicon.includes(term), 'léxico sem: ' + term);
+  }
+  assert.ok(slop.structures.length >= 11, 'estruturas >= 11');
+
+  // 2. AGENTS.md com os 4 mandatos
+  const agents = readFileSync(join(root, 'AGENTS.md'), 'utf8');
+  assert.ok(/onboarding/i.test(agents), 'AGENTS: onboarding');
+  assert.ok(/1ª|primeira/i.test(agents), 'AGENTS: 1ª execução');
+  assert.ok(agents.includes('contato.local.json'), 'AGENTS: proibição contato');
+  assert.ok(agents.includes('posting-guard'), 'AGENTS: pipeline guard');
+  assert.ok(agents.includes('render-cv-local'), 'AGENTS: pipeline render');
+  assert.ok(agents.includes('check-facts'), 'AGENTS: pipeline check-facts');
+  assert.ok(agents.includes('humanize'), 'AGENTS: pipeline humanizador');
+  assert.ok(agents.includes('Sim / Básico / Não') || agents.includes('Sim/Básico/Não'), 'AGENTS: perguntar antes de keyword');
+  assert.ok(/nunca\W+pe[çc]a|nunca\s+pedir|não\s+pedir/i.test(agents), 'AGENTS: nunca pedir contato no chat');
+
+  // 3. Guarda funcional com limpeza do temporário (HTML malicioso fictício)
+  const malicioso = join(tmp, 'malicioso.html');
+  writeFileSync(malicioso, '<html><body><p>Vaga de dev com\u200Bcaractere invisível.</p></body></html>', 'utf8');
+  const g = runNode([join(here, 'posting-guard.mjs'), '--in', malicioso, '--html', '--strict', '--json']);
+  assert.equal(g.status, 3, g.stdout + g.stderr);
+  assert.equal(JSON.parse(g.stdout).integrity, 'flagged');
+  rmSync(malicioso, { force: true });
+  assert.ok(!existsSync(malicioso), 'temporário deve ser removido após o veredito');
+  const g2 = runNode([join(here, 'posting-guard.mjs'), '--in', join(tmp, 'nao-existe.txt'), '--strict', '--verdict']);
+  assert.equal(g2.status, 2, g2.stdout + g2.stderr);
+
+  // 4. Encadeado humanize → check-facts (números intactos após humanização)
+  const fonte = 'Curso de 440 horas em 5 módulos para 1.000 usuários.';
+  const fontePath = join(tmp, 'cadeia-fonte.md');
+  writeFileSync(fontePath, fonte, 'utf8');
+  const chain = (draftBody, expectExit, label, nums) => {
+    const draft = join(tmp, label + '.md');
+    const clean = join(tmp, label + '-limpo.md');
+    writeFileSync(draft, draftBody, 'utf8');
+    const h = runPy([join(root, 'skills', 'li-human', 'humanize.py'), draft, '-o', clean]);
+    assert.equal(h.status, 0, h.stdout + h.stderr);
+    const cleanTxt = readFileSync(clean, 'utf8');
+    for (const n of nums) assert.ok(cleanTxt.includes(n), `número ${n} alterado pela humanização`);
+    const cf = runNode([join(here, 'check-facts-ptbr.mjs'), clean, '--source', fontePath, '--json']);
+    assert.equal(cf.status, expectExit, cf.stdout + cf.stderr);
+  };
+  const vicios = ' Experiência robusta e transformadora, no mundo atual.';
+  chain('Curso de 440 horas em 5 módulos para 1.000 usuários.' + vicios + '\u200B', 0, 'cadeia-ok', ['440', '5', '1.000']);
+  chain('Curso de 80 horas em 5 módulos para 1.000 usuários.' + vicios, 1, 'cadeia-bad', ['80', '5', '1.000']);
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}
+
+console.log('test_li_skills: ok');

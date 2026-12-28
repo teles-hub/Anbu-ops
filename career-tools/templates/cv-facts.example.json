@@ -1,0 +1,16 @@
+{
+  "_comment": "Template de career-data/config/cv-facts.json. allow_metrics exige objetos { claim, source } com evidência (string sem source é rejeitada). allow_siglas exige objetos { name, source } com evidência (siglas universais como PDF/JSON/IA/CEP já são whitelisted). forbidden_phrases = violação (exit 1); warn_phrases = aviso (exit 0).",
+  "allow_metrics": [],
+  "allow_siglas": [
+    { "name": "AWS", "source": "certificado-aws-2025.pdf" }
+  ],
+  "allow_facts": [],
+  "allow_swaps": [],
+  "forbidden_phrases": [
+    "anos de experiência",
+    "especialista sênior",
+    "arquiteto de software",
+    "líder de equipe"
+  ],
+  "warn_phrases": []
+}

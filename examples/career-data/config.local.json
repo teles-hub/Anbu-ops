@@ -1,0 +1,23 @@
+{
+  "_comment": "EXEMPLO 100% FICTÍCIO — copie para a raiz como config.local.json e preencha com seus dados via node career-tools/setup.mjs",
+  "cidade": "Exemplolândia",
+  "uf": "EX",
+  "cargo_alvo": "Dev Backend Júnior",
+  "tecnologias": [
+    { "nome": "Java", "nivel": "uso bem" },
+    { "nome": "Python", "nivel": "básico" },
+    { "nome": "K8s", "nivel": "estudando" }
+  ],
+  "trajeto": {
+    "verde_prefixos": ["111"],
+    "amarelo_prefixos": ["222"],
+    "vermelho_prefixos": ["333"],
+    "verde_limitado": [{ "prefixo": "444", "max_dias": 2 }],
+    "bairros": {
+      "verde": ["centro exemplo", "vila exemplo"],
+      "amarelo": ["bairro amarelo"],
+      "vermelho": ["bairro vermelho"]
+    }
+  },
+  "pdf_engine": "nenhum"
+}

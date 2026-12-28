@@ -1,0 +1,8 @@
+{
+  "_comment": "EXEMPLO 100% FICTÍCIO — facts: cada métrica/sigla precisa de {claim/name, source} com evidência",
+  "allow_metrics": [],
+  "allow_siglas": [
+    { "name": "AWS", "source": "certificado-exemplo.pdf" }
+  ],
+  "forbidden_phrases": []
+}

@@ -1,0 +1,38 @@
+name: CI
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      ANBU_PYTHON: ${{ matrix.os == 'ubuntu-latest' && 'python3' || 'python' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Sincronizar pontes de agentes
+        run: node career-tools/sync-agents.mjs
+      - name: Suítes de teste (fixtures fictícias)
+        run: |
+          node career-tools/test_check_facts_ptbr.mjs
+          node career-tools/test_commute_class.mjs
+          node career-tools/test_run_python.mjs
+          node career-tools/test_render_cv_local.mjs
+          node career-tools/test_li_skills.mjs
+          node career-tools/test_sync_agents.mjs
+      - name: Varredura anti-vazamento
+        run: node career-tools/leak-scan.mjs
