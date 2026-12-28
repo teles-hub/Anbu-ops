@@ -124,7 +124,7 @@ O CI executa a suíte em Ubuntu e Windows. Avisos do scanner exigem revisão; us
 - `skills/` — instruções e recursos internos do fluxo.
 - `.opencode/` — skill única do OpenCode.
 - `examples/` — dados sintéticos para demonstração e testes.
-- `third_party/` — componentes incorporados de outros projetos, com licenças preservadas.
+- `third_party/` — núcleo mínimo de referência (Fase 1B, 90 arquivos rastreados), com licenças preservadas (MIT/OFL 1.1; ver `NOTICE.md`).
 - `AGENTS.md` — fonte única da verdade para agentes.
 - `NOTICE.md` — créditos e atribuições dos componentes incorporados.
 
@@ -136,4 +136,4 @@ O projeto está em desenvolvimento. Recursos, integrações e verificações de 
 
 ## Licença e créditos
 
-O código próprio é distribuído sob a licença MIT. O diretório `third_party/` contém projetos incorporados sob suas licenças originais, preservadas em cada componente. Os dados de empregadores em `third_party/career-ops/employers/` possuem licença CC BY 4.0. Consulte [`LICENSE`](LICENSE) e [`NOTICE.md`](NOTICE.md) para os detalhes e atribuições completos.
+O código próprio é distribuído sob a licença MIT. `third_party/` contém um núcleo mínimo de referência sob licenças originais preservadas (MIT e, quando mantidas, OFL 1.1 para fontes). A referência histórica passiva de PDF está em `docs/referencias/career-ops-pdf.md`, e a especificação ativa da Fase 5 está em `docs/PDF-FASE5.md`. Consulte [`LICENSE`](LICENSE) e [`NOTICE.md`](NOTICE.md) para detalhes e atribuições completos.

@@ -13,8 +13,7 @@ apontam para cá. Em caso de conflito, este arquivo vence.
 
 Kit de carreira local-first: triagem de vagas com guarda de integridade, classificação de
 trajeto parametrizada, currículo ATS em Markdown sem fatos inventados, humanizador de texto e
-renderização local de contato. Código próprio em `career-tools/` e `skills/`; fontes de
-terceiros em `third_party/` (ver `NOTICE.md`).
+renderização local de contato. Código próprio em `career-tools/` e `skills/`; `third_party/` foi reduzido na Fase 1B a um núcleo mínimo de referência (90 arquivos rastreados, MIT/OFL 1.1; ver `NOTICE.md`). A referência histórica de PDF foi movida para `docs/referencias/career-ops-pdf.md` (passiva; spec ativa em `docs/PDF-FASE5.md`).
 
 ## Fluxos explícitos (`skills/`)
 

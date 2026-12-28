@@ -7,7 +7,6 @@
 /career-data/
 /output/
 *.pdf
-!third_party/career-ops/tests/fixtures/saved-posting.pdf
 
 # Segredos
 .env
@@ -37,3 +36,8 @@ node_modules/
 # SO
 .DS_Store
 Thumbs.db
+
+# Estado local dentro do núcleo mínimo de third_party/ (Fase 1B)
+third_party/career-ops/.career-ops-data
+third_party/career-ops/package-lock.json
+third_party/career-ops/examples/

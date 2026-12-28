@@ -3,7 +3,7 @@
  * posting-guard.mjs — Integrity gate for a fetched job posting.
  *
  * Ported (MIT, attribution below) from ai-job-search `tools/posting_guard.py`
- * (MadsLorentzen/ai-job-search, MIT licensed). Node rewrite, zero dependencies,
+ * (ai-job-search-dev/ai-job-search, MIT licensed). Node rewrite, zero dependencies,
  * following career-ops stack conventions (Node .mjs).
  *
  * A posting is third-party text the workflow reads next to the candidate's

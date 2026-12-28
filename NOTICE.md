@@ -7,14 +7,14 @@ incluídos em `third_party/` e adaptações creditadas abaixo.
 
 | Componente | Origem | Licença | Status |
 |---|---|---|---|
-| `third_party/career-ops` | https://github.com/career-ops-hq/career-ops — v2.0.0, commit `540be9dd85a55de85a0855c60cbfeefb35552bab` — © 2026 Santiago Fernández de Valderrama | MIT | Vendored (motor de referência; não modificado) |
-| `third_party/ai-job-search` | https://github.com/ai-job-search-dev/ai-job-search — commit `a964396` — © 2026 Mads Lorentzen and ai-job-search contributors | MIT | Vendored (referência de critérios CV/ATS; não modificado) |
-| `third_party/linkedin-agent-skill` | https://github.com/Jakeschincariol/linkedin-agent-skill — commit `add2c23882fe79180737d242ff80a5da205eda6a` — © 2026 Jake Schincariol | MIT | Vendored (skills LinkedIn/humanizador originais; não modificado) |
+| `third_party/career-ops` | https://github.com/career-ops-hq/career-ops — v2.0.0, commit `540be9dd85a55de85a0855c60cbfeefb35552bab` — © 2026 Santiago Fernández de Valderrama | MIT | Núcleo mínimo de referência (Fase 1B, 90 arquivos rastreados em `third_party/`; licenças preservadas) |
+| `third_party/ai-job-search` | https://github.com/ai-job-search-dev/ai-job-search — commit `a964396` — © 2026 Mads Lorentzen and ai-job-search contributors | MIT | Núcleo mínimo de referência (Fase 1B, 90 arquivos rastreados em `third_party/`; licenças preservadas) |
+| `third_party/linkedin-agent-skill` | https://github.com/Jakeschincariol/linkedin-agent-skill — commit `add2c23882fe79180737d242ff80a5da205eda6a` — © 2026 Jake Schincariol | MIT | Núcleo mínimo de referência (Fase 1B, 90 arquivos rastreados em `third_party/`; licenças preservadas) |
 
-Os dados de `third_party/career-ops/employers/` (boards e contributions) têm licença
-própria **CC BY 4.0**, reproduzida em `third_party/career-ops/employers/LICENSE`, com
-atribuição sugerida: "Employer registry by the career-ops contributors, CC BY 4.0,
-https://github.com/career-ops-hq/career-ops".
+## Fontes de terceiros (vendored em `third_party/career-ops/fonts/`, OFL 1.1 preservada)
+
+- `DM Sans` — Copyright 2014 The DM Sans Project Authors (https://github.com/googlefonts/dm-fonts) — Licença: SIL Open Font License 1.1 (ver `third_party/career-ops/fonts/dm-sans-OFL.txt`).
+- `Space Grotesk` — Copyright 2020 The Space Grotesk Project Authors (https://github.com/floriankarsten/space-grotesk) — Licença: SIL Open Font License 1.1 (ver `third_party/career-ops/fonts/space-grotesk-OFL.txt`).
 
 ## Arquivos adaptados a partir de terceiros (mantidos em `career-tools/` e `skills/`)
 
@@ -27,6 +27,8 @@ https://github.com/career-ops-hq/career-ops".
 - `skills/li-human/slop.json` — léxico pt-BR derivado do original (MIT, © Jake Schincariol):
   mesma estrutura (invisíveis/tipografia/termos/estruturas), vocabulário traduzido e ampliado
   para português do Brasil.
+- `docs/referencias/career-ops-pdf.md` — cópia movida de `third_party/career-ops/modes/pdf.md` (MIT, © Santiago Fernández de Valderrama, commit `540be9dd85a55de85a0855c60cbfeefb35552bab`), mantida como referência histórica passiva; não é instrução ativa dos agentes.
+- `docs/PDF-FASE5.md` — especificação ativa da Fase 5 (PDF), criada neste repositório; resume restrições históricas do fluxo `career-ops` (MIT, commit acima) sem copiar o pipeline removido.
 
 ## Código autoral
 

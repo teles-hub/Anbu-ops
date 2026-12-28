@@ -124,7 +124,7 @@ CI runs the suite on Ubuntu and Windows. Scanner warnings require review; use `-
 - `skills/` — internal workflow instructions and resources.
 - `.opencode/` — the single OpenCode skill.
 - `examples/` — synthetic data for examples and tests.
-- `third_party/` — imported components with original licenses preserved.
+- `third_party/` — minimal reference core (Phase 1B, 90 tracked files), with original licenses preserved (MIT/OFL 1.1; see `NOTICE.md`).
 - `AGENTS.md` — single source of truth for agents.
 - `NOTICE.md` — credits and attributions for imported components.
 
@@ -136,4 +136,4 @@ The project is under active development. Features, integrations, and security ch
 
 ## License and credits
 
-Original project code is distributed under the MIT License. `third_party/` contains imported projects under their original licenses, preserved in each component. Employer data under `third_party/career-ops/employers/` is separately licensed under CC BY 4.0. See [`LICENSE`](LICENSE) and [`NOTICE.md`](NOTICE.md) for complete details and attributions.
+Original project code is distributed under the MIT License. `third_party/` contains a minimal reference core under its original preserved licenses (MIT and, where kept, OFL 1.1 for fonts). The passive historical PDF reference is in `docs/referencias/career-ops-pdf.md`, and the active Phase 5 specification is in `docs/PDF-FASE5.md`. See [`LICENSE`](LICENSE) and [`NOTICE.md`](NOTICE.md) for complete details and attributions.
