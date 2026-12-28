@@ -6,11 +6,12 @@
 
 Kit portátil para candidaturas em tecnologia, usado junto com um agente de IA. Reúne regras e scripts em Node.js e Python para analisar vagas, adaptar o currículo sem inventar fatos e manter telefone e e-mail fora do chat.
 
-[![Node.js](https://img.shields.io/badge/Node.js-22-green)](https://nodejs.org/)
-[![Python](https://img.shields.io/badge/Python-3.12-blue)](https://www.python.org/)
-[![Platform](https://img.shields.io/badge/OS-Linux%20%7C%20Windows-orange)](.github/workflows/ci.yml)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Status](https://img.shields.io/badge/Status-In%20development-yellow)](#10-limitações-atuais)
+[![Node.js 22](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
+[![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![License MIT](https://img.shields.io/badge/License-MIT-0A7F42?logo=opensourceinitiative&logoColor=white)](LICENSE)
+[![Platform Windows](https://img.shields.io/badge/Platform-Windows-0078D6?logo=windows&logoColor=white)](https://www.microsoft.com/windows)
+![Version 0.1.0](https://img.shields.io/badge/Version-0.1.0-2563EB)
+![Status In Development](https://img.shields.io/badge/Status-In%20Development-yellow)
 
 ## 1. Sobre o projeto
 
@@ -109,7 +110,13 @@ Num clone novo (Linux, Node 22, Python 3.12), as seis suítes passaram e o `leak
 
 ## 11. Licença e atribuição
 
-Código próprio sob [MIT](LICENSE). Componentes de terceiros mantêm suas licenças. Os dados de `third_party/career-ops/employers/` são **CC BY 4.0**: "Employer registry by the career-ops contributors, CC BY 4.0, https://github.com/career-ops-hq/career-ops".
+Código próprio sob [MIT](LICENSE). Componentes de terceiros mantêm suas licenças:
+
+- [Licença do career-ops](third_party/career-ops/LICENSE) (MIT, © Santiago Fernández de Valderrama)
+- [Licença do ai-job-search](third_party/ai-job-search/LICENSE) (MIT, © Mads Lorentzen e contribuidores)
+- [Licença do linkedin-agent-skill](third_party/linkedin-agent-skill/LICENSE) (MIT, © Jake Schincariol)
+
+Os dados de `third_party/career-ops/employers/` são [CC BY 4.0](third_party/career-ops/employers/LICENSE): "Employer registry by the career-ops contributors, CC BY 4.0, https://github.com/career-ops-hq/career-ops".
 
 ## 12. Aviso
 
