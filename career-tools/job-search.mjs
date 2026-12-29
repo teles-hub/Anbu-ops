@@ -36,7 +36,8 @@ const USAGE = `Uso:
 
 Entrada:
   --input <arquivo>      JSON, JSONL, RSS 2.0, Atom 1.0 ou HTML salvo
-  --sources <arquivo>    manifesto JSON de fontes (local-file, rss, atom, json-feed, json-api)
+  --sources <arquivo>    manifesto JSON de fontes (local-file, html, rss, atom, json-feed, json-api)
+                         html = uma página de vaga (JSON-LD JobPosting ou metadados; requer --allow-network)
   --use-config           usa somente cargo_alvo/cidade/uf p\u00fablicos de config.local.json
 Busca:
   --query <texto>        palavras-chave p\u00fablicas (nunca PII)
@@ -55,10 +56,10 @@ Sa\u00edda:
   --json                 imprime somente JSON determin\u00edstico em stdout
   -h, --help             mostra esta ajuda`;
 
-const SOURCE_TYPES = new Set(['local-file', 'rss', 'atom', 'json-feed', 'json-api']);
+const SOURCE_TYPES = new Set(['local-file', 'html', 'rss', 'atom', 'json-feed', 'json-api']);
 const LOCAL_FORMATS = new Set(['auto', 'json', 'jsonl', 'rss', 'atom', 'xml', 'html']);
 const COMMON_SOURCE_KEYS = new Set(['name', 'type', 'format', 'path', 'url', 'mapping', 'params', 'enabled']);
-const NETWORK_TYPES = new Set(['rss', 'atom', 'json-feed', 'json-api']);
+const NETWORK_TYPES = new Set(['html', 'rss', 'atom', 'json-feed', 'json-api']);
 const PROTECTED_NAMES = new Set(['claude.md', 'conventions.md', 'opencode.json', 'gemini.md', '.clinerules']);
 const FORBIDDEN_OUT_NAMES = new Set(['contato.local.json', 'config.local.json']);
 
@@ -327,16 +328,22 @@ export function parseLocalText(text, { format = 'auto', filePath = '', mapping =
 
 function parseNetworkResponse(source, res) {
   const ct = String(res.contentType ?? '').toLowerCase();
-  if (source.type === 'json-api' || source.type === 'json-feed') return parseJsonFeedText(res.text, source.mapping ?? null);
-  if (source.type === 'rss') return parseRss(res.text);
-  if (source.type === 'atom') return parseAtom(res.text);
-  if (ct.includes('json')) return parseJsonFeedText(res.text, source.mapping ?? null);
-  if (ct.includes('xml') || ct.includes('rss') || ct.includes('atom')) return parseXmlFeed(res.text);
-  if (ct === 'text/html' || ct === 'application/xhtml+xml') return parseHtmlPosting(res.text, res.url);
-  const trimmed = String(res.text ?? '').trimStart();
-  if (trimmed.startsWith('{') || trimmed.startsWith('[')) return parseJsonFeedText(res.text, source.mapping ?? null);
-  if (trimmed.startsWith('<')) return looksLikeHtml(trimmed) ? parseHtmlPosting(res.text, res.url) : parseXmlFeed(res.text);
-  return parseJsonlText(res.text, source.mapping ?? null);
+  const text = String(res.text ?? '');
+  const trimmed = text.trimStart();
+  // Content wins over the declared type: a json-api URL that serves an HTML posting page
+  // (common on ATS boards) is parsed as HTML, including JSON-LD.
+  if (ct === 'text/html' || ct === 'application/xhtml+xml' || looksLikeHtml(trimmed)) {
+    return parseHtmlPosting(text, res.url);
+  }
+  if (source.type === 'rss') return parseRss(text);
+  if (source.type === 'atom') return parseAtom(text);
+  if (source.type === 'json-api' || source.type === 'json-feed' || source.type === 'html'
+    || ct.includes('json') || trimmed.startsWith('{') || trimmed.startsWith('[')) {
+    return parseJsonFeedText(text, source.mapping ?? null);
+  }
+  if (ct.includes('xml') || ct.includes('rss') || ct.includes('atom')) return parseXmlFeed(text);
+  if (trimmed.startsWith('<')) return parseXmlFeed(text);
+  return parseJsonlText(text, source.mapping ?? null);
 }
 
 function buildSourceUrl(source, params) {

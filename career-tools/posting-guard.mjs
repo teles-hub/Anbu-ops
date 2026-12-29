@@ -1997,9 +1997,9 @@ export function main(argv = process.argv.slice(2)) {
     console.log('Usage: node posting-guard.mjs [--in FILE] [--html|--text] [--json|--verdict] [--out FILE] [--strict]');
     return 0;
   }
-  // Relative paths mean the data root, the way the modes write `jds/{slug}.md`.
+  // --in is a user file like the other CLIs (cwd); --out keeps the data-root default.
   const root = getCareerOpsRoot();
-  const inPath = args.in ? resolveUserPath(args.in, root) : null;
+  const inPath = args.in ? resolve(process.cwd(), args.in) : null;
   const outPath = args.out ? resolveUserPath(args.out, root) : null;
   if (inPath && outPath && resolve(inPath) === resolve(outPath)) {
     process.stderr.write('❌ --out must not be the --in file: the guard never rewrites its source\n');

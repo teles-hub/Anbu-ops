@@ -207,6 +207,22 @@ try {
     console.log('test_leak_scan: unreadable-file SKIP (ambiente Windows ou root n\u00e3o bloqueia leitura via chmod 000)');
   }
 
+  // Arquivos ignorados pelo Git (ex.: output/) são separados e não derrubam o scan nem com --strict.
+  writeFileSync(join(root, '.gitignore'), 'output/\n', 'utf8');
+  mkdirSync(join(root, 'output'), { recursive: true });
+  const ignoredWarning = 'pessoa@empresa' + '.corp';
+  writeFileSync(join(root, 'output', 'render.local.md'), `Contato local: ${ignoredWarning}\n`, 'utf8');
+  writeFileSync(join(root, 'sample.txt'), 'Somente texto público de exemplo.\n', 'utf8');
+  result = run('--strict', '--json');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  let ignoredJson = JSON.parse(result.stdout);
+  assert.equal(ignoredJson.summary.status, 'clean');
+  assert.equal(ignoredJson.summary.ignored, 1);
+  assert.ok(ignoredJson.findings.every((item) => !item.path.startsWith('output/')));
+  assert.ok(ignoredJson.ignoredFindings.some((item) => item.path === 'output/render.local.md' && item.id === 'email'));
+  assertMasked(result, ignoredWarning);
+  rmSync(join(root, 'output'), { recursive: true, force: true });
+
   // --history encontra um valor presente somente em commit anterior.
   writeFileSync(join(root, 'history.txt'), `CPF=${cpf}\n`, 'utf8');
   runGit(['add', 'history.txt']);

@@ -15,6 +15,7 @@ Uso:
   node career-tools/run-python.mjs .claude/skills/li-human/detect.py draft.txt
   node career-tools/run-python.mjs .claude/skills/li-human/detect.py - --json
   node career-tools/run-python.mjs .claude/skills/li-human/detect.py before.txt after.txt
+  node career-tools/run-python.mjs .claude/skills/li-human/detect.py cv.txt --cv --json
 """
 
 import argparse
@@ -130,7 +131,25 @@ def check_fingerprint(text, lex):
     }
 
 
-def check_voice(text, lex):
+def _cv_ignores_triad(match, text):
+    """Triads of proper names / technical lists are normal in a CV, not a tell."""
+    items = [p.strip() for p in re.split(r",|\s+e\s+", match.group(0)) if p.strip()]
+    if len(items) != 3:
+        return False
+    # Uppercase after the first letter signals acronyms, brands or tech names (NumPy, GitHub, SQL).
+    if any(ch.isupper() for item in items[1:] for ch in item):
+        return True
+    if any(any(ch.isupper() for ch in item[1:]) for item in items):
+        return True
+    # A capitalized first item mid-sentence is likely a proper name too ("Redis, cache e filas").
+    if items[0][:1].isupper():
+        before = text[:match.start()].rstrip(" \t\r\n-*•>#")
+        if before and before[-1] not in ".!?":
+            return True
+    return False
+
+
+def check_voice(text, lex, cv=False):
     w = words(text)
     if len(w) < 25:
         return {"score": 50.0, "detail": "texto curto demais para julgar a voz"}
@@ -139,7 +158,10 @@ def check_voice(text, lex):
     informal = len(INFORMAL.findall(text)) * per100
     tells = 0
     for s in lex["structures"]:
-        tells += len(re.findall(s["regex"], text, re.MULTILINE))
+        matches = list(re.finditer(s["regex"], text, re.MULTILINE))
+        if cv and s.get("id") == "triad":
+            matches = [m for m in matches if not _cv_ignores_triad(m, text)]
+        tells += len(matches)
     penalty = 0.0
     bullets = [l.strip("-*• ").strip() for l in text.splitlines() if l.strip().startswith(("-", "*", "•"))]
     if len(bullets) >= 3:
@@ -148,8 +170,13 @@ def check_voice(text, lex):
             penalty = 12.0
     person_score = scale(person, 6.0, 0.5)
     tells_score = clamp(100.0 - tells * 22.0)
-    score = clamp(person_score * 0.40 + tells_score * 0.60 - penalty)
-    detail = "%.1f pronomes pessoais/100, %d tell(s) estrutural(is)" % (person, tells)
+    if cv:
+        # Technical CVs list facts; first-person voice is not required.
+        score = clamp(tells_score - penalty)
+        detail = "modo CV (sem exigência de 1ª pessoa), %d tell(s) estrutural(is)" % tells
+    else:
+        score = clamp(person_score * 0.40 + tells_score * 0.60 - penalty)
+        detail = "%.1f pronomes pessoais/100, %d tell(s) estrutural(is)" % (person, tells)
     if penalty:
         detail += ", bullets uniformes"
     detail += ", marcadores informais: %.1f/100 (opcional)" % informal
@@ -165,10 +192,10 @@ CHECKS = [
 ]
 
 
-def run(text, lex):
+def run(text, lex, cv=False):
     results = {}
     for name, fn in CHECKS:
-        results[name] = fn(text, lex)
+        results[name] = fn(text, lex, cv) if name == "VOICE" else fn(text, lex)
     scores = [r["score"] for r in results.values()]
     overall = (sum(scores) / len(scores)) * 0.6 + min(scores) * 0.4
     if overall >= 70.0 and min(scores) >= 55.0:
@@ -212,6 +239,7 @@ def main():
     ap.add_argument("input", nargs="?", default="-")
     ap.add_argument("compare", nargs="?", default=None)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--cv", action="store_true", help="modo currículo: não exige 1ª pessoa e ignora tríades técnicas")
     ap.add_argument("--lexicon", default=LEX)
     args = ap.parse_args()
 
@@ -228,7 +256,7 @@ def main():
     runs = []
     for src in inputs:
         text = read(src)
-        results, overall, verdict = run(text, lex)
+        results, overall, verdict = run(text, lex, args.cv)
         runs.append((src, results, overall, verdict))
 
     payload = build_payload_safe(runs)

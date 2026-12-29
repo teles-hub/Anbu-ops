@@ -56,6 +56,34 @@ try {
   assert.ok(!existsSync(malicioso), 'temporário deve ser removido após o veredito');
   const g2 = runNode([join(here, 'posting-guard.mjs'), '--in', join(tmp, 'nao-existe.txt'), '--strict', '--verdict']);
   assert.equal(g2.status, 2, g2.stdout + g2.stderr);
+  const relName = 'relativo.html';
+  writeFileSync(join(tmp, relName), '<html><body><p>Vaga limpa.</p></body></html>', 'utf8');
+  const g3 = runNode([join(here, 'posting-guard.mjs'), '--in', relName, '--html', '--strict', '--verdict'], { cwd: tmp });
+  assert.equal(g3.status, 0, g3.stdout + g3.stderr);
+
+  // 3b. detect.py --cv: sem exigência de 1ª pessoa e sem falso positivo de tríade técnica
+  const cvText = 'Curso de 440 horas em Java, Python e SQL. Projeto com Node.js 22 e Fabric 1.21.1 em Windows e Ubuntu. '
+    + 'Análise de dados com Pandas, NumPy e Matplotlib. Documentação ABNT para a disciplina Usabilidade, Interface e UX no Senac. '
+    + 'Repositório em github.com/teles-hub com integração contínua e validação factual. Inglês intermediário.';
+  const cvDetectFile = join(tmp, 'cv-detect.txt');
+  writeFileSync(cvDetectFile, cvText, 'utf8');
+  const detDefault = JSON.parse(runPy([join(root, 'skills', 'li-human', 'detect.py'), cvDetectFile, '--json']).stdout);
+  const detCv = JSON.parse(runPy([join(root, 'skills', 'li-human', 'detect.py'), cvDetectFile, '--cv', '--json']).stdout);
+  assert.ok(detDefault.checks.VOICE.score < 55, 'sem --cv a voz sem pronomes deve ser penalizada');
+  assert.ok(detCv.checks.VOICE.score >= 55, '--cv não deve penalizar currículo técnico');
+  const randCv = 'Projeto prioriza itens, fluidos e energia.';
+  const randDetectFile = join(tmp, 'rand-detect.txt');
+  writeFileSync(randDetectFile, randCv + ' ' + cvText, 'utf8');
+  const detCv2 = JSON.parse(runPy([join(root, 'skills', 'li-human', 'detect.py'), randDetectFile, '--cv', '--json']).stdout);
+  assert.ok(detCv2.checks.VOICE.score < detCv.checks.VOICE.score, 'tríade real de palavras comuns continua tell no modo --cv');
+
+  // 3c. humanize.py grava LF mesmo no Windows
+  const hIn = join(tmp, 'lf-in.txt');
+  const hOut = join(tmp, 'lf-out.txt');
+  writeFileSync(hIn, 'Linha um.\nLinha dois.\n', 'utf8');
+  const hLf = runPy([join(root, 'skills', 'li-human', 'humanize.py'), hIn, '-o', hOut]);
+  assert.equal(hLf.status, 0, hLf.stdout + hLf.stderr);
+  assert.ok(!readFileSync(hOut).includes(0x0d), 'humanize deve gravar LF no Windows');
 
   // 4. Encadeado humanize → check-facts (números intactos após humanização)
   const fonte = 'Curso de 440 horas em 5 módulos para 1.000 usuários.';

@@ -198,6 +198,18 @@ r = run('sigla-whitelist.md', 'PDF de 1 página pelo CEP dos Correios.', { sourc
 assert.equal(r.status, 0, r.stderr + r.stdout);
 assert.equal(r.json.checked, 0, JSON.stringify(r.json));
 
+// 13b. Equivalência controlada: AI↔IA, CI↔integração contínua, ATS↔rastreamento de candidaturas
+r = run('equiv-ai-ok.md', 'Estudo AI aplicada.', { source: 'Estudo IA aplicada.' });
+assert.equal(r.status, 0, r.stdout + r.stderr);
+r = run('equiv-ai-bad.md', 'Estudo AI aplicada.', { source: 'Estudo backend.' });
+assert.equal(r.status, 1, r.stdout + r.stderr);
+r = run('equiv-ci-ok.md', 'Uso CI no projeto.', { source: 'Uso integração contínua no projeto.' });
+assert.equal(r.status, 0, r.stdout + r.stderr);
+r = run('equiv-ats-ok.md', 'Currículo pensado para ATS.', { source: 'Sistema de rastreamento de candidaturas.' });
+assert.equal(r.status, 0, r.stdout + r.stderr);
+r = run('equiv-ats-bad.md', 'Currículo pensado para ATS.', { source: 'Currículo em Markdown.' });
+assert.equal(r.status, 1, r.stdout + r.stderr);
+
 // 14. Multiplicador "2x" sem fonte falha; com fonte passa
 r = run('mult-bad.md', 'API 2x mais rápida.', { source: 'API rápida.' });
 assert.equal(r.status, 1);

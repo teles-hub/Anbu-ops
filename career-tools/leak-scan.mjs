@@ -249,6 +249,18 @@ function historyFindings(root, allowlist, rules) {
   return findings;
 }
 
+function isGitIgnored(root, rel, cache) {
+  const key = rel.split(sep).join('/');
+  if (cache.has(key)) return cache.get(key);
+  let ignored = false;
+  try {
+    execFileSync('git', ['check-ignore', '-q', '--', key], { cwd: root, stdio: 'ignore' });
+    ignored = true;
+  } catch { /* exit 1 = not ignored; 128 = no repo */ }
+  cache.set(key, ignored);
+  return ignored;
+}
+
 function main() {
   let options;
   try { options = parseArgs(process.argv.slice(2)); }
@@ -264,14 +276,21 @@ function main() {
   const rules = compileRules();
   const findings = [];
   const warnings = [];
+  const ignoredFindings = [];
+  const ignoredCache = new Map();
   const gitProbe = runGit(options.root, ['rev-parse', '--is-inside-work-tree']);
   if (gitProbe === null) findings.push({ path: '.', line: 0, id: 'git-check-unavailable', severity: 'error', message: 'metadados Git indisponíveis; verificações de arquivos rastreados/stage/histórico foram limitadas' });
 
   let files;
   try { files = walkFiles(options.root); }
   catch (error) { process.stderr.write(`leak-scan: ${error.message}\n`); process.exit(2); }
-  // downgrade third_party to warning by default (vendored upstream fixtures/docs)
-  const pushFindingSafe = (finding) => {
+  // downgrade third_party to warning by default (vendored upstream fixtures/docs);
+  // findings in git-ignored files (e.g. output/) are reported separately and never fail the repo scan.
+  const pushFindingSafe = (finding, { ignoreAware = false } = {}) => {
+    if (ignoreAware && gitProbe !== null && isGitIgnored(options.root, finding.path, ignoredCache)) {
+      ignoredFindings.push({ ...finding });
+      return;
+    }
     const isThirdParty = String(finding.path).split('/')[0] === 'third_party';
     const severity = (finding.severity === 'error' && isThirdParty) ? 'warning' : finding.severity;
     (severity === 'error' ? findings : warnings).push({ ...finding, severity });
@@ -282,7 +301,7 @@ function main() {
     try { text = readFileSync(full, 'utf8'); }
     catch { findings.push({ path: rel.split(sep).join('/'), line: 0, id: 'unreadable-file', severity: 'error', message: 'arquivo não pôde ser lido como texto' }); continue; }
     if (text.includes('\u0000')) continue;
-    for (const finding of scanText(text, rel, allowlist, rules)) pushFindingSafe(finding);
+    for (const finding of scanText(text, rel, allowlist, rules)) pushFindingSafe(finding, { ignoreAware: true });
   }
 
   if (gitProbe !== null) {
@@ -306,15 +325,19 @@ function main() {
   }
 
   const all = [...findings, ...warnings];
-  const summary = { status: findings.length || (options.strict && warnings.length) ? 'findings' : warnings.length ? 'warnings' : 'clean', errors: findings.length, warnings: warnings.length, filesScanned: files.length, historyScanned: options.history };
+  const summary = { status: findings.length || (options.strict && warnings.length) ? 'findings' : warnings.length ? 'warnings' : 'clean', errors: findings.length, warnings: warnings.length, ignored: ignoredFindings.length, filesScanned: files.length, historyScanned: options.history };
+  const serialize = ({ path, line, id, severity, message, commit }) => ({ path, line, id, severity, message, ...(commit ? { commit } : {}) });
   if (options.json) {
-    process.stdout.write(`${JSON.stringify({ summary, findings: all.map(({ path, line, id, severity, message, commit }) => ({ path, line, id, severity, message, ...(commit ? { commit } : {}) }))}, null, 2)}\n`);
+    process.stdout.write(`${JSON.stringify({ summary, findings: all.map(serialize), ignoredFindings: ignoredFindings.map(serialize) }, null, 2)}\n`);
   } else {
     for (const item of all) {
       const prefix = item.severity === 'error' ? 'FAIL' : 'WARN';
       process.stdout.write(`${prefix} ${item.path}:${item.line} [${item.id}] ${item.message}${item.commit ? ` (commit ${item.commit})` : ''}\n`);
     }
-    process.stdout.write(`leak-scan: ${summary.status} — ${summary.errors} falha(s), ${summary.warnings} aviso(s), ${summary.filesScanned} arquivo(s) de texto analisado(s)${options.history ? ', histórico solicitado' : ''}.\n`);
+    for (const item of ignoredFindings) {
+      process.stdout.write(`IGNORED ${item.path}:${item.line} [${item.id}] ${item.message}${item.commit ? ` (commit ${item.commit})` : ''}\n`);
+    }
+    process.stdout.write(`leak-scan: ${summary.status} — ${summary.errors} falha(s), ${summary.warnings} aviso(s), ${summary.ignored} achado(s) em arquivo(s) ignorado(s) pelo Git, ${summary.filesScanned} arquivo(s) de texto analisado(s)${options.history ? ', histórico solicitado' : ''}.\n`);
   }
   process.exitCode = findings.length || (options.strict && warnings.length) ? 1 : 0;
 }

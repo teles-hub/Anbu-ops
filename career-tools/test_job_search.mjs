@@ -146,6 +146,7 @@ try {
     assert.equal(normalizeModality('presencial'), 'presencial');
     assert.equal(normalizeModality('home office'), 'remoto');
     assert.equal(normalizeModality('qualquer coisa'), 'indefinido');
+    assert.equal(normalizeModality('presencial, h\u00edbrido ou remoto'), 'multiplo');
     assert.equal(LIMITS.title, 200);
     assert.equal(LIMITS.descriptionText, 15000);
   });
@@ -231,6 +232,39 @@ try {
     assert.equal(raws[0].company, 'Empresa HTML');
     assert.equal(raws[0].url, 'https://jobs.example.test/html/1');
     assert.ok(raws[0].description.includes('Descri'));
+  });
+
+  await test('saved HTML parser extracts JSON-LD JobPosting metadata and clean text', async () => {
+    const ld = {
+      '@context': 'https://schema.org',
+      '@type': 'JobPosting',
+      title: 'Programa de Est\u00e1gio',
+      description: '<p>Vaga <b>remota</b>.</p>',
+      hiringOrganization: { '@type': 'Organization', name: 'Enter' },
+      jobLocation: {
+        '@type': 'Place',
+        address: { '@type': 'PostalAddress', addressLocality: 'S\u00e3o Paulo', addressRegion: 'S\u00e3o Paulo', addressCountry: 'Brazil' },
+      },
+      datePosted: '2026-08-07',
+      url: 'https://jobs.example.test/vaga/ld',
+      jobLocationType: 'TELECOMMUTE',
+    };
+    const html = '<!doctype html><html><head><title>P\u00e1gina</title>'
+      + `<script type="application/ld+json">${JSON.stringify(ld)}</script>`
+      + '</head><body><main><p>texto</p></main></body></html>';
+    const raws = parseHtmlPosting(html);
+    assert.equal(raws.length, 1);
+    assert.equal(raws[0].title, 'Programa de Est\u00e1gio');
+    assert.equal(raws[0].company, 'Enter');
+    assert.equal(raws[0].location, 'S\u00e3o Paulo, S\u00e3o Paulo, Brazil');
+    assert.equal(raws[0].modality, 'remoto');
+    assert.equal(raws[0].postedAt, '2026-08-07');
+    assert.equal(raws[0].url, 'https://jobs.example.test/vaga/ld');
+    assert.ok(raws[0].description.includes('<b>remota</b>'));
+    const p = normalizePosting(raws[0], { source: 'html', fetchedAt: '2026-01-02T03:04:05.000Z' });
+    assert.equal(p.company, 'Enter');
+    assert.ok(p.descriptionText.includes('remota'));
+    assert.ok(!p.descriptionText.includes('<'));
   });
 
   // -------------------------------------------------------------------------
@@ -720,6 +754,55 @@ try {
     assert.equal(r.summary.approved, 1);
     assert.equal(r.approved[0].source, 'api');
     assert.equal(r.approved[0].title, 'Dev Node');
+  });
+
+  await test('manifest html source and json-api serving HTML ingest a single posting page without raw HTML', async () => {
+    const ld = {
+      '@context': 'https://schema.org',
+      '@type': 'JobPosting',
+      title: 'Programa de Est\u00e1gio - Enter 2027',
+      description: '<p>Vaga com forte <b>detalhe</b> t\u00e9cnico.</p>',
+      hiringOrganization: { '@type': 'Organization', name: 'Enter' },
+      jobLocation: {
+        '@type': 'Place',
+        address: { '@type': 'PostalAddress', addressLocality: 'S\u00e3o Paulo', addressRegion: 'S\u00e3o Paulo', addressCountry: 'Brazil' },
+      },
+      datePosted: '2026-08-07',
+      url: 'https://jobs.example.test/vaga/html-unica',
+      jobLocationType: 'TELECOMMUTE',
+    };
+    const page = '<!doctype html><html><head><title>P\u00e1gina da vaga</title>'
+      + `<script type="application/ld+json">${JSON.stringify(ld)}</script>`
+      + '</head><body><main><p>Descri\u00e7\u00e3o</p></main></body></html>';
+    const htmlResponse = () => new Response(page, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+    const htmlManifest = writeTmp('manifest-html.json', JSON.stringify({
+      sources: [{ name: 'vaga-html', type: 'html', url: 'https://jobs.example.test/vagas/estagio' }],
+    }));
+    const r = await runJobSearch({
+      sources: htmlManifest, allowNetwork: true, fetchImpl: async () => htmlResponse(), lookupImpl: publicLookup,
+      now: fixedNow, cwd: tmpRoot, _testMinIntervalMs: 0,
+    });
+    assert.equal(r.summary.networkRequests, 1);
+    assert.equal(r.summary.approved, 1);
+    const p = r.approved[0];
+    assert.equal(p.title, 'Programa de Est\u00e1gio - Enter 2027');
+    assert.equal(p.company, 'Enter');
+    assert.equal(p.location, 'S\u00e3o Paulo, S\u00e3o Paulo, Brazil');
+    assert.equal(p.modality, 'remoto');
+    assert.ok(p.descriptionText.includes('detalhe'));
+    assert.ok(!p.descriptionText.includes('<'));
+    assert.ok(!JSON.stringify(r).includes('application/ld+json'));
+
+    const apiManifest = writeTmp('manifest-api-html.json', JSON.stringify({
+      sources: [{ name: 'api-pagina', type: 'json-api', url: 'https://jobs.example.test/api/como-html' }],
+    }));
+    const r2 = await runJobSearch({
+      sources: apiManifest, allowNetwork: true, fetchImpl: async () => htmlResponse(), lookupImpl: publicLookup,
+      now: fixedNow, cwd: tmpRoot, _testMinIntervalMs: 0,
+    });
+    assert.equal(r2.summary.approved, 1);
+    assert.equal(r2.approved[0].title, 'Programa de Est\u00e1gio - Enter 2027');
+    assert.ok(r2.blocked.length === 0);
   });
 
   await test('--max-requests limits network calls and malformed network JSON is reported as blocked', async () => {

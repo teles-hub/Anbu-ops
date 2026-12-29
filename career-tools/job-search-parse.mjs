@@ -13,7 +13,7 @@ export const LIMITS = {
   source: 80,
 };
 
-export const MODALITIES = ['remoto', 'hibrido', 'presencial', 'indefinido'];
+export const MODALITIES = ['remoto', 'hibrido', 'presencial', 'multiplo', 'indefinido'];
 export const MODALITY_FILTERS = ['remoto', 'hibrido', 'presencial', 'qualquer'];
 
 export class PrivacyGateError extends Error {
@@ -226,10 +226,14 @@ export function normalizeSourceUrl(raw) {
 export function normalizeModality(value) {
   const s = normalizeForMatch(value);
   if (!s) return 'indefinido';
-  if (/\b(remoto|remote|home office|homeoffice|teletrabalho|anywhere)\b/.test(s)) return 'remoto';
-  if (/\b(hibrido|hybrid)\b/.test(s)) return 'hibrido';
-  if (/\b(presencial|onsite|on site|in person|inperson)\b/.test(s)) return 'presencial';
-  return 'indefinido';
+  const found = [
+    ['remoto', /\b(remoto|remote|home office|homeoffice|teletrabalho|anywhere)\b/],
+    ['hibrido', /\b(hibrido|hybrid)\b/],
+    ['presencial', /\b(presencial|onsite|on site|in person|inperson)\b/],
+  ].filter(([, re]) => re.test(s)).map(([name]) => name);
+  if (found.length === 0) return 'indefinido';
+  if (found.length === 1) return found[0];
+  return 'multiplo';
 }
 
 // ---------------------------------------------------------------------------
@@ -595,6 +599,69 @@ function metaContent(html, names) {
   return '';
 }
 
+function jsonLdLocation(node) {
+  const parts = [];
+  const addAddress = (addr) => {
+    if (!addr) return;
+    if (typeof addr === 'string') { parts.push(addr); return; }
+    const line = [
+      toFieldText(addr.addressLocality),
+      toFieldText(addr.addressRegion),
+      toFieldText(addr.addressCountry),
+    ].filter(Boolean).join(', ');
+    if (line) parts.push(line);
+  };
+  const loc = node.jobLocation;
+  for (const item of Array.isArray(loc) ? loc : [loc]) {
+    if (!item) continue;
+    if (typeof item === 'string') parts.push(item);
+    else addAddress(item.address || item);
+  }
+  if (parts.length === 0 && node.applicantLocationRequirements) {
+    const reqs = Array.isArray(node.applicantLocationRequirements) ? node.applicantLocationRequirements : [node.applicantLocationRequirements];
+    for (const r of reqs) {
+      const name = toFieldText(r?.name ?? r?.address ?? r);
+      if (name) parts.push(name);
+    }
+  }
+  return [...new Set(parts)].join('; ');
+}
+
+function jsonLdRawPosting(node) {
+  let modality = toFieldText(node.modality ?? node.workplaceType ?? node.jobLocationType);
+  if (/telecommute/i.test(modality)) modality = 'remoto';
+  return {
+    title: toFieldText(node.title ?? node.name),
+    company: toFieldText(node.hiringOrganization),
+    location: jsonLdLocation(node),
+    modality,
+    description: toFieldText(node.description),
+    url: toFieldText(node.url),
+    postedAt: toFieldText(node.datePosted),
+    externalId: toFieldText(node.identifier),
+  };
+}
+
+function parseJsonLdPostings(html) {
+  const out = [];
+  for (const el of findAllElements(html, 'script')) {
+    const attrs = parseAttributes(el.openMarkup);
+    const type = String(attrs.type || '').toLowerCase().split(';')[0].trim();
+    if (type !== 'application/ld+json') continue;
+    let data;
+    try { data = JSON.parse(el.inner.trim()); } catch { continue; }
+    const visit = (value) => {
+      if (Array.isArray(value)) { value.forEach(visit); return; }
+      if (!value || typeof value !== 'object') return;
+      if (Array.isArray(value['@graph'])) value['@graph'].forEach(visit);
+      const types = Array.isArray(value['@type']) ? value['@type'] : [value['@type']];
+      if (types.some((t) => typeof t === 'string' && t.toLowerCase() === 'jobposting')) out.push(jsonLdRawPosting(value));
+    };
+    visit(data);
+  }
+  return out;
+}
+
 export function parseHtmlPosting(html, fallbackUrl = '') {
   const s = String(html ?? '');
   const title = firstTagText(s, ['title']) || firstTagText(s, ['h1']);
@@ -605,7 +672,7 @@ export function parseHtmlPosting(html, fallbackUrl = '') {
     if ((attrs.rel || '').toLowerCase().split(/\s+/).includes('canonical')) canonicalHref = attrs.href || '';
   }
   const bodyEl = findElement(s, 'article') || findElement(s, 'main') || findElement(s, 'body');
-  return [{
+  const page = {
     title,
     company: metaContent(s, ['og:site_name', 'application-name']),
     location: metaContent(s, ['job:location', 'place:location:locality']),
@@ -614,7 +681,19 @@ export function parseHtmlPosting(html, fallbackUrl = '') {
     url: metaContent(s, ['og:url']) || canonicalHref || fallbackUrl || '',
     postedAt: metaContent(s, ['article:published_time', 'date']),
     externalId: '',
-  }];
+  };
+  const structured = parseJsonLdPostings(s);
+  if (structured.length === 0) return [page];
+  return structured.map((p) => ({
+    title: p.title || page.title,
+    company: p.company || page.company,
+    location: p.location || page.location,
+    modality: p.modality || page.modality,
+    description: p.description || page.description,
+    url: p.url || page.url,
+    postedAt: p.postedAt || page.postedAt,
+    externalId: p.externalId,
+  }));
 }
 
 // ---------------------------------------------------------------------------
@@ -768,7 +847,8 @@ export function filterPostings(postings, filters = {}) {
   const state = normalizeForMatch(filters.state);
   const modality = String(filters.modality ?? 'qualquer').toLowerCase();
   return postings.filter((p) => {
-    if (modality !== 'qualquer' && p.modality !== modality) return false;
+    if (modality !== 'qualquer' && p.modality !== modality
+      && !(p.modality === 'multiplo' && ['remoto', 'hibrido', 'presencial'].includes(modality))) return false;
     const loc = normalizeForMatch(p.location);
     if (city && !loc.includes(city)) return false;
     if (state) {

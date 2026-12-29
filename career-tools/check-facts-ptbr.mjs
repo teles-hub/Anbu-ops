@@ -35,6 +35,12 @@ const NUM_WORD_RE = Object.keys(NUMBER_WORDS).join('|');
 // (ex.: "docker", "kubernetes") só entram na checagem manualmente via allow_metrics quando precisarem de trava.
 const SIGLA_WHITELIST = new Set(['PDF', 'JSON', 'HTML', 'CSS', 'SQL', 'API', 'HTTP', 'HTTPS', 'URL', 'UTF', 'IA', 'TI', 'CV', 'CEP']);
 const SIGLA_RE = /\b[A-Z][A-Z0-9]{1,7}\b/g;
+// Equivalências controladas: lista fechada; a sigla só passa se a fonte sustentar o conceito.
+const SIGLA_EQUIVALENTS = new Map([
+  ['AI', ['IA', 'inteligência artificial']],
+  ['CI', ['integração contínua', 'continuous integration']],
+  ['ATS', ['ATS', 'rastreamento de candidaturas', 'acompanhamento de candidaturas', 'applicant tracking system']],
+]);
 
 const ENTITIES = {
   nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", ndash: '-', mdash: '-',
@@ -126,6 +132,19 @@ function sourceHasClaim(sourceNorm, claimNorm) {
   return re.test(sourceNorm);
 }
 
+function siglaBoundary(text, term, flags) {
+  return new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(term)}(?![\\p{L}\\p{N}])`, flags).test(text);
+}
+
+function sourceSupportsSigla(sigla, sourceText, sourceNorm) {
+  const raw = sourceText || '';
+  if (siglaBoundary(raw, sigla, 'iu')) return true;
+  const equivalents = SIGLA_EQUIVALENTS.get(sigla) || [];
+  return equivalents.some((eq) => (/^[A-Z]{2,8}$/.test(eq)
+    ? siglaBoundary(raw, eq, 'u')
+    : sourceNorm.includes(normalizeText(eq))));
+}
+
 export function validateFactsConfig(cfg) {
   if (cfg === null || typeof cfg !== 'object' || Array.isArray(cfg)) {
     throw new Error('cv-facts.json inválido: raiz deve ser objeto');
@@ -177,8 +196,7 @@ export function checkFacts({ docText, isHtml, sourceText, config }) {
   const siglas = extractSiglas(text).filter((s) => !SIGLA_WHITELIST.has(s));
   for (const s of siglas) {
     const allowed = cfg.allow_siglas.some((a) => a.name === s);
-    const inSource = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRegex(s)}(?![\\p{L}\\p{N}])`, 'iu').test(sourceText || '');
-    if (!allowed && !inSource) {
+    if (!allowed && !sourceSupportsSigla(s, sourceText, sourceNorm)) {
       violations.push({ kind: 'unsupported_sigla', text: s, message: `Sigla/tecnologia sem fonte em cv.md/profile.yml: "${s}"` });
     }
   }

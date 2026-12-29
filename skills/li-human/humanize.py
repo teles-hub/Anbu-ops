@@ -39,7 +39,7 @@ URL_TOKEN = "\x00URL{}\x00"
 
 for _stream in (sys.stdout, sys.stderr):
     try:
-        _stream.reconfigure(encoding="utf-8")
+        _stream.reconfigure(encoding="utf-8", newline="\n")
     except Exception:
         pass
 
@@ -245,7 +245,7 @@ def main():
         print(json.dumps({"text": clean, "report": report}, ensure_ascii=False, indent=2))
         return
     if args.out:
-        with open(args.out, "w", encoding="utf-8") as fh:
+        with open(args.out, "w", encoding="utf-8", newline="\n") as fh:
             fh.write(clean)
         sys.stderr.write("gravado %s\n" % args.out)
     else:
