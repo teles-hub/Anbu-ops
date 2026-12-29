@@ -57,6 +57,7 @@ jobs:
           node career-tools/test_leak_scan.mjs
           node career-tools/test_li_skills.mjs
           node career-tools/test_sync_agents.mjs
+          node career-tools/test_job_search.mjs
 
       - name: Check generated bridges
         run: node career-tools/sync-agents.mjs --check
