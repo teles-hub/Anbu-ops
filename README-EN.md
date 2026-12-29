@@ -27,12 +27,14 @@ The diagram represents the documented sequence from job search or import through
 
 ```mermaid
 flowchart TD
-    A["Local search/import or public feed (job-search.mjs)"] --> S["Sanitization, deduplication, and privacy gate"]
-    S --> J["Seen filter and history registration (job-history.mjs)"]
-    J --> B[Posting Guard]
-    B -->|Blocked| X[Discarded]
-    B -->|Flagged (human review)| H[Human review]
-    B -->|Approved| C[Agent matching and draft]
+    A["Input/sources: JSON, JSONL, RSS 2.0, Atom 1.0 or saved HTML (job-search.mjs)"] --> P["Sanitization, privacy gate + posting-guard.mjs (job-search-parse.mjs)"]
+    P --> S["Deduplication and filters (city, state, modality)"]
+    S --> J["--history filter / isPostingSeen (job-history.mjs)"]
+    J --> L["--limit"]
+    L --> O["Output: approved/flagged and --out"]
+    O --> R["--record-seen (job-history.mjs, approved only as vista)"]
+    O -->|Flagged| H[Human review]
+    O -->|Approved| C[Agent matching and draft]
     C --> D[Local humanizer]
     D --> E[Fact Checker]
     E -->|Valid facts| F[Local rendering]

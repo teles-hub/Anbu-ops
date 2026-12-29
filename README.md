@@ -27,12 +27,14 @@ O fluxo abaixo representa a sequência documentada, da pesquisa ou importação 
 
 ```mermaid
 flowchart TD
-    A["Pesquisa/importação local ou feed público (job-search.mjs)"] --> S["Sanitização, deduplicação e gate de privacidade"]
-    S --> J["Filtro de vistas e registro (job-history.mjs)"]
-    J --> B[Posting Guard]
-    B -->|Bloqueado| X[Descartado]
-    B -->|Suspeito| H[Revisão humana]
-    B -->|Aprovado| C[Matching e rascunho pelo agente]
+    A["Entrada/fontes: JSON, JSONL, RSS 2.0, Atom 1.0 ou HTML salvo (job-search.mjs)"] --> P["Sanitização, gate de privacidade + posting-guard.mjs (job-search-parse.mjs)"]
+    P --> S["Deduplicação e filtros (cidade, estado, modalidade)"]
+    S --> J["Filtro --history / isPostingSeen (job-history.mjs)"]
+    J --> L["--limit"]
+    L --> O["Saída: approved/flagged e --out"]
+    O --> R["--record-seen (job-history.mjs, apenas aprovadas como vista)"]
+    O -->|Flagged| H[Revisão humana]
+    O -->|Approved| C[Matching e rascunho pelo agente]
     C --> D[Humanizador local]
     D --> E[Fact Checker]
     E -->|Fatos válidos| F[Renderização local]
