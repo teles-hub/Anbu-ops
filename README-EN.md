@@ -2,7 +2,7 @@
 
 [![Node.js 22](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![License: MIT](https://img.shields.io/badge/License-MIT-0A7F42?logo=opensourceinitiative&logoColor=white)](LICENSE) [![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20Linux-0078D6?logo=windows&logoColor=white)](#agent-compatibility) [![Version](https://img.shields.io/badge/Version-0.1.0-2563EB)](#project-status) [![Status](https://img.shields.io/badge/Status-In%20Development-yellow)](#project-status) [![CI](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml)
 
-A local-first career toolkit for technology job applications: job-posting checks, ATS-friendly résumé preparation in Markdown, text humanization, fact validation, and commute classification. The project prioritizes local data handling and verifiable content, without fabricating experience, metrics, or skills.
+A local-first career toolkit for technology job applications: job-posting checks, secure public job search/import (offline-first, with SSRF blocking and a privacy gate), ATS-friendly résumé preparation in Markdown, text humanization, fact validation, and commute classification. The project prioritizes local data handling and verifiable content, without fabricating experience, metrics, or skills.
 
 **[Documentação em português](README.md)** · **[Security and privacy](docs/SECURITY.md)** · **[License](LICENSE)**
 
@@ -10,6 +10,7 @@ A local-first career toolkit for technology job applications: job-posting checks
 
 | Area | Tool | Purpose |
 |---|---|---|
+| Job search | `job-search.mjs` | Imports JSON, JSONL, RSS 2.0, Atom 1.0, and saved HTML; offline mode by default and optional public HTTPS network access with `--allow-network`; applies a privacy gate, deduplication, and mandatory `posting-guard.mjs` screening (backed by `job-search-net.mjs` and `job-search-parse.mjs`). |
 | Job verification | `posting-guard.mjs` | Checks text and saved HTML for invisible characters, suspicious markup, and embedded instructions. |
 | Résumé | ATS workflow | Structures a Markdown résumé and reformulates keywords only when supported by real evidence. |
 | Humanization | `skills/li-human/` | Revises Brazilian Portuguese wording using the local lexicon. |
@@ -21,13 +22,15 @@ A local-first career toolkit for technology job applications: job-posting checks
 
 ## Workflow
 
-The diagram represents the documented résumé workflow. Matching and drafting are performed by the agent; local scripts provide guards and validation steps.
+The diagram represents the documented sequence from job search or import through résumé preparation. Matching and drafting are performed by the agent; local scripts provide guards and validation steps.
 
 ```mermaid
 flowchart TD
-    A[Job posting text or file] --> B[Posting Guard]
-    B -->|Passed| C[Agent matching and draft]
-    B -->|Suspicious| H[Human review]
+    A["Local search/import or public feed (job-search.mjs)"] --> S["Sanitization, deduplication, and privacy gate"]
+    S --> B[Posting Guard]
+    B -->|Blocked| X[Discarded]
+    B -->|Flagged (human review)| H[Human review]
+    B -->|Approved| C[Agent matching and draft]
     C --> D[Local humanizer]
     D --> E[Fact Checker]
     E -->|Valid facts| F[Local rendering]
@@ -54,6 +57,19 @@ node career-tools/sync-agents.mjs
 
 The setup creates `config.local.json`. When run in an interactive terminal, it can collect phone and e-mail through hidden input. In non-TTY environments, contact collection is skipped; it never falls back to visible input. Local files are ignored by Git, but this is **not** an access-control boundary against processes or agents that can read the filesystem.
 
+### Job search and import
+
+Offline mode is the default and accepts JSON, JSONL, RSS 2.0, Atom 1.0, or saved HTML files via `--input`:
+
+```sh
+node career-tools/job-search.mjs --input path/vagas.json --query "node backend" --city "São Paulo" --state SP --modality remoto --limit 20 --json
+node career-tools/job-search.mjs --sources path/manifest.json --dry-run --json
+```
+
+`--dry-run` validates the manifest and privacy gate without network access or writes. To query public HTTPS feeds defined in a JSON manifest, use `--sources path/manifest.json`; network access is enabled only with `--allow-network`. `--modality` accepts `remoto`, `hibrido`, `presencial`, or `qualquer` (default); `--limit` defaults to 20 (maximum 100), and `--max-requests` defaults to 10 (maximum 30). `--use-config` reads only public `cargo_alvo`, `cidade`, and `uf` fields from `config.local.json`, and `--out` writes only to a Git-ignored or temporary directory.
+
+The project does not perform authenticated scraping (LinkedIn, Indeed, Gupy, etc.) or use login, cookies, or anti-bot bypass. Optional external collectors such as `Reach` live outside this repository and enter only through `--input`.
+
 ### Check a job posting
 
 ```sh
@@ -78,11 +94,12 @@ The current pipeline produces Markdown. `pdf_engine` is configuration metadata; 
 
 The workflow order is:
 
-1. `posting-guard.mjs` checks the input before agent analysis.
-2. The agent compares the posting with the résumé, projects, and technology inventory.
-3. `li-human` humanizes the draft locally.
-4. `check-facts-ptbr.mjs` checks facts, numbers, course hours, and acronyms after humanization.
-5. `render-cv-local.mjs` replaces `{{TELEFONE}}` and `{{EMAIL}}` and writes the final Markdown to a local file.
+1. `job-search.mjs` imports or searches the posting and applies sanitization, a privacy gate, deduplication, and `posting-guard.mjs`; blocked items are discarded, flagged items go to human review, and approved items continue through the workflow.
+2. `posting-guard.mjs` checks the input (or an individual posting) before agent analysis.
+3. The agent compares the posting with the résumé, projects, and available technology inventory.
+4. `li-human` humanizes the draft locally.
+5. `check-facts-ptbr.mjs` checks facts, numbers, course hours, and acronyms after humanization.
+6. `render-cv-local.mjs` replaces `{{TELEFONE}}` and `{{EMAIL}}` and writes the final Markdown to a local file.
 
 If a fact has no source in the profile, projects, or configured evidence, it must be asked about or omitted. Keywords may be reorganized; experience and outcomes must never be fabricated.
 
@@ -95,6 +112,8 @@ OpenCode exposes one skill named `anbu-ops`. Documents under `skills/` are inter
 ## Security and privacy
 
 Anbu-ops is local-first, not a guarantee of isolation from the operating system or the AI model provider. `.gitignore` reduces accidental commits; it does not prevent an agent, terminal, antivirus, backup process, or other process with filesystem permission from reading local files. When a remote AI model is used, content included in prompts may be transmitted to and processed by that provider.
+
+Job search is offline by default: remote sources are accessed only with `--allow-network`, over public HTTPS only. The transport blocks credentials in the URL, sends no cookies or authorization headers, validates DNS/SSRF (rejecting private IPv4/IPv6 ranges, including `::/96` and NAT64), revalidates every redirect (maximum 3), applies a 10 s timeout, a 2 MiB response cap, a `Content-Type` allowlist (JSON, XML/RSS/Atom, HTML, and plain text), one in-flight request per host with a minimum 500 ms interval, and no automatic retry on 429/503. The privacy gate blocks Brazilian CPF, CNPJ, e-mail, and phone data in parameters and URLs with exit code 2, without echoing the values. `--out` refuses tracked, private (`contato.local.json`, `config.local.json`), protected, and non-ignored files, as well as file symlinks and parent-directory symlinks that resolve to any disallowed destination; XML with `DOCTYPE`/`ENTITY` or unclosed `CDATA` is rejected, and invalid output or an exception from `posting-guard.mjs` marks the posting `blocked` (fail closed).
 
 The renderer separates contact-file access from the drafting step and writes to a file by default instead of stdout. Effective protection still depends on user, agent, terminal, and output-directory permissions. Read **[docs/SECURITY.md](docs/SECURITY.md)** before using real personal data.
 
@@ -113,21 +132,23 @@ node career-tools/test_setup.mjs
 node career-tools/test_leak_scan.mjs
 node career-tools/test_li_skills.mjs
 node career-tools/test_sync_agents.mjs
+node career-tools/test_job_search.mjs
 node career-tools/leak-scan.mjs --json
 ```
 
-CI runs the suite on Ubuntu and Windows. Scanner warnings require review; use `--strict` when project policy requires warnings to fail the run as well.
+CI runs the 9 suites on Ubuntu and Windows. Scanner warnings require review; use `--strict` when project policy requires warnings to fail the run as well.
 
 ## Repository layout
 
 - `career-tools/` — scripts, validators, and tests.
 - `skills/` — internal workflow instructions and resources.
 - `.opencode/` — the single OpenCode skill.
+- `docs/` — supporting documentation: [SEGURANCA.md](docs/SEGURANCA.md), [SECURITY.md](docs/SECURITY.md), [opencode-permissions.md](docs/opencode-permissions.md), [FASE3-PESQUISA-VAGAS.md](docs/FASE3-PESQUISA-VAGAS.md), [PDF-FASE5.md](docs/PDF-FASE5.md), and [referencias/career-ops-pdf.md](docs/referencias/career-ops-pdf.md).
 - `examples/` — synthetic data for examples and tests.
 - `third_party/` — minimal reference core (Phase 1B, 90 tracked files), with original licenses preserved (MIT/OFL 1.1; see `NOTICE.md`).
 - `AGENTS.md` — single source of truth for agents.
 - `NOTICE.md` — credits and attributions for imported components.
-- Size: tracked tree ~1.32 MiB (139 files; `third_party/` with 90). Full clone still carries ~33.2 MiB of history (`git clone --depth 1` for a lean download).
+- Size: tracked tree ~1.45 MiB (144 files; `third_party/` with 90). Full clone still carries ~33.8 MiB of history (`git clone --depth 1` for a lean download).
 
 ## Capability status
 
@@ -138,13 +159,14 @@ CI runs the suite on Ubuntu and Windows. Scanner warnings require review; use `-
 | Local HTML/Markdown rendering (no network) | Implemented | Generates local output; no built-in PDF compiler. |
 | `leak-scan` (privacy) | Implemented | File/Git read failures now surface as errors (not silent passes). |
 | `sync-agents` | Implemented | Generates/syncs agent bridges from `AGENTS.md`. |
-| Test suite + CI (Ubuntu/Windows) | Implemented | 8 suites + bridge check + JSON scan. |
+| Test suite + CI (Ubuntu/Windows) | Implemented | 9 suites + bridge check + JSON scan. |
 | `setup.mjs` (`pdf_engine`) | Partial | `pdf_engine` is metadata only; default `nenhum` (Phase 5). |
 | OpenCode permissions | Partial | Optional example in `docs/opencode-permissions.md`; depends on local config. |
 | Running without Python 3.12 | Partial | Not every utility runs on Node alone (e.g., Python humanizer). |
 | `leak-scan` (coverage/limits) | Partial | Does not read binaries; `third_party/` is downgraded to `warning` by default; `--history` is optional; `--strict` makes warnings blocking; requires a `.git/` repository (outside one, e.g. ZIP without Git, it fails with `git-check-unavailable`). |
 | Local zero-npm PDF compiler | Planned | **Phase 5** (spec in `docs/PDF-FASE5.md`); not in current state. |
-| Public job-search agent | Planned | **Phase 3** — out of current scope. |
+| Public job search agent | Implemented (MVP) | **Phase 3A** — offline-first, public HTTPS feeds with `--allow-network`, SSRF/PII guards, deduplication, and offline suite with 44 tests; no authenticated scraping, no embedded external collector, and no automatic posting history. |
+| End-to-end validation with a real job posting | Planned | **Phase 4** — not yet executed. |
 
 ## Project status
 
