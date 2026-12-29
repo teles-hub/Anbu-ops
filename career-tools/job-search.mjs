@@ -2,9 +2,9 @@
 // job-search.mjs ? offline-first public job search CLI.
 // Local feeds (JSON, JSONL, RSS 2.0, Atom 1.0, saved HTML) work with zero
 // network. Remote feeds require --allow-network and go through job-search-net.
-import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { isMainModule } from './lib/is-main-module.mjs';
@@ -210,12 +210,44 @@ export function loadSourcesManifest(manifestPath) {
   return validateSourceManifest(manifest, dirname(resolve(manifestPath)));
 }
 
+function resolveRealWithMissing(inputPath) {
+  const absolute = resolve(inputPath);
+  let existing = null;
+  try {
+    if (lstatSync(absolute).isSymbolicLink()) throw new UsageError('--out n\u00e3o pode ser symlink');
+    existing = absolute;
+  } catch (err) {
+    if (err instanceof UsageError) throw err;
+    if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') throw err;
+  }
+  if (existing) return realpathSync(existing);
+  const missing = [];
+  let cur = absolute;
+  while (!existing) {
+    missing.unshift(basename(cur));
+    const parent = dirname(cur);
+    if (parent === cur) {
+      existing = parent;
+      break;
+    }
+    try {
+      lstatSync(parent);
+      existing = parent;
+    } catch (err) {
+      if (err?.code !== 'ENOENT' && err?.code !== 'ENOTDIR') throw err;
+      cur = parent;
+    }
+  }
+  return join(realpathSync(existing), ...missing);
+}
+
 export function validateOutPath(outArg, { repoRoot = REPO_ROOT, cwd = process.cwd(), tempRoot = tmpdir() } = {}) {
-  const target = resolve(cwd, outArg);
+  const target = resolveRealWithMissing(resolve(cwd, outArg));
   const baseLower = target.replace(/\\/g, '/').split('/').pop().toLowerCase();
   if (FORBIDDEN_OUT_NAMES.has(baseLower)) throw new UsageError('--out n\u00e3o pode ser contato.local.json nem config.local.json');
   if (existsSync(target) && statSync(target).isDirectory()) throw new UsageError('--out aponta para um diret\u00f3rio');
-  const rootResolved = resolve(repoRoot);
+  const rootAbs = resolve(repoRoot);
+  const rootResolved = existsSync(rootAbs) ? realpathSync(rootAbs) : rootAbs;
   const relRoot = relative(rootResolved, target);
   const insideRepo = relRoot !== '' && !relRoot.startsWith('..') && !isAbsolute(relRoot);
   if (insideRepo) {
@@ -230,7 +262,9 @@ export function validateOutPath(outArg, { repoRoot = REPO_ROOT, cwd = process.cw
     if (ignored.status !== 0) throw new UsageError('--out precisa estar em pasta ignorada pelo Git ou tempor\u00e1ria');
     return target;
   }
-  const relTemp = relative(resolve(tempRoot), target);
+  const tempAbs = resolve(tempRoot);
+  const tempResolved = existsSync(tempAbs) ? realpathSync(tempAbs) : tempAbs;
+  const relTemp = relative(tempResolved, target);
   if (relTemp === '' || relTemp.startsWith('..') || isAbsolute(relTemp)) {
     throw new UsageError('--out fora do reposit\u00f3rio s\u00f3 \u00e9 permitido em diret\u00f3rio tempor\u00e1rio');
   }

@@ -244,20 +244,71 @@ export class UnsafeXmlError extends Error {
   }
 }
 
+export class XmlParseError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'XmlParseError';
+    this.code = 'XML_PARSE_ERROR';
+  }
+}
+
+function assertXmlSectionsClosed(lower) {
+  let i = 0;
+  while (i < lower.length) {
+    const cdata = lower.indexOf('<![cdata[', i);
+    const comment = lower.indexOf('<!--', i);
+    if (cdata < 0 && comment < 0) return;
+    if (cdata >= 0 && (comment < 0 || cdata < comment)) {
+      const end = lower.indexOf(']]>', cdata + 9);
+      if (end < 0) throw new XmlParseError('CDATA n\u00e3o fechado');
+      i = end + 3;
+    } else {
+      const end = lower.indexOf('-->', comment + 4);
+      if (end < 0) throw new XmlParseError('coment\u00e1rio XML n\u00e3o fechado');
+      i = end + 3;
+    }
+  }
+}
+
 export function assertXmlSafe(xml) {
   const s = String(xml ?? '');
   if (/<!doctype/i.test(s) || /<!entity/i.test(s)) {
     throw new UnsafeXmlError('XML com DOCTYPE ou ENTITY n\u00e3o \u00e9 permitido');
   }
+  assertXmlSectionsClosed(s.toLowerCase());
   return true;
+}
+
+function nextXmlMarkup(lower, needle, from) {
+  let i = from;
+  while (i < lower.length) {
+    const lt = lower.indexOf('<', i);
+    if (lt < 0) return -1;
+    if (lower.startsWith('<![cdata[', lt)) {
+      const end = lower.indexOf(']]>', lt + 9);
+      if (end < 0) throw new XmlParseError('CDATA n\u00e3o fechado');
+      i = end + 3;
+      continue;
+    }
+    if (lower.startsWith('<!--', lt)) {
+      const end = lower.indexOf('-->', lt + 4);
+      if (end < 0) throw new XmlParseError('coment\u00e1rio XML n\u00e3o fechado');
+      i = end + 3;
+      continue;
+    }
+    if (lower.startsWith(needle, lt)) return lt;
+    i = lt + 1;
+  }
+  return -1;
 }
 
 function findElement(xml, tag, from = 0) {
   const lower = xml.toLowerCase();
   const openTag = '<' + tag.toLowerCase();
+  const closeTag = '</' + tag.toLowerCase();
   let idx = from;
   for (;;) {
-    idx = lower.indexOf(openTag, idx);
+    idx = nextXmlMarkup(lower, openTag, idx);
     if (idx < 0) return null;
     const next = lower[idx + openTag.length] ?? '';
     if (next && !/[\s/>]/.test(next)) { idx += openTag.length; continue; }
@@ -267,7 +318,12 @@ function findElement(xml, tag, from = 0) {
     if (xml[openEnd - 1] === '/') {
       return { start: idx, end: openEnd + 1, openMarkup, inner: '' };
     }
-    const close = lower.indexOf('</' + tag.toLowerCase(), openEnd + 1);
+    let close = nextXmlMarkup(lower, closeTag, openEnd + 1);
+    while (close >= 0) {
+      const cnext = lower[close + closeTag.length] ?? '';
+      if (!cnext || /[\s>]/.test(cnext)) break;
+      close = nextXmlMarkup(lower, closeTag, close + closeTag.length);
+    }
     if (close < 0) return null;
     const closeEnd = xml.indexOf('>', close);
     if (closeEnd < 0) return null;
@@ -292,17 +348,41 @@ function stripXmlTags(s) {
 }
 
 function rawXmlText(inner) {
+  const s = String(inner ?? '');
+  const lower = s.toLowerCase();
   let out = '';
   let i = 0;
-  const s = String(inner ?? '');
+  let textStart = 0;
+  const flushText = (end) => {
+    if (end > textStart) out += decodeEntities(stripXmlTags(s.slice(textStart, end)));
+  };
   for (;;) {
-    const cdata = s.indexOf('<![CDATA[', i);
-    if (cdata < 0) { out += decodeEntities(stripXmlTags(s.slice(i))); break; }
-    out += decodeEntities(stripXmlTags(s.slice(i, cdata)));
-    const end = s.indexOf(']]>', cdata + 9);
-    if (end < 0) { out += s.slice(cdata + 9); break; }
-    out += s.slice(cdata + 9, end);
-    i = end + 3;
+    const cdata = lower.indexOf('<![cdata[', i);
+    const comment = lower.indexOf('<!--', i);
+    let next = -1;
+    let isCdata = false;
+    if (cdata >= 0 && (comment < 0 || cdata < comment)) {
+      next = cdata;
+      isCdata = true;
+    } else if (comment >= 0) {
+      next = comment;
+    }
+    if (next < 0) {
+      flushText(s.length);
+      break;
+    }
+    flushText(next);
+    if (isCdata) {
+      const end = lower.indexOf(']]>', next + 9);
+      if (end < 0) throw new XmlParseError('CDATA n\u00e3o fechado');
+      out += s.slice(next + 9, end);
+      i = end + 3;
+    } else {
+      const end = lower.indexOf('-->', next + 4);
+      if (end < 0) throw new XmlParseError('coment\u00e1rio XML n\u00e3o fechado');
+      i = end + 3;
+    }
+    textStart = i;
   }
   return out;
 }
@@ -568,6 +648,34 @@ function shortHash(text) {
   return createHash('sha256').update(text, 'utf8').digest('hex').slice(0, 16);
 }
 
+function guardInvalidOutput() {
+  const err = new Error('sa\u00edda inv\u00e1lida do posting-guard');
+  err.name = 'GuardInvalidOutputError';
+  err.code = 'GUARD_INVALID_OUTPUT';
+  return err;
+}
+
+function runPostingGuard(guardFn, text, mode) {
+  const res = guardFn(text, mode);
+  if (!res || typeof res !== 'object' || Array.isArray(res)) throw guardInvalidOutput();
+  if (typeof res.clean !== 'string') throw guardInvalidOutput();
+  if (Array.isArray(res.findings)) {
+    if (typeof res.integrity !== 'string') throw guardInvalidOutput();
+    const verdict = typeof res.verdict === 'string' && res.verdict
+      ? res.verdict
+      : (res.integrity === 'clean' ? 'clean' : 'flagged');
+    return {
+      clean: res.clean,
+      findings: { integrity: res.integrity, verdict, hidden_blocks: [] },
+    };
+  }
+  const findings = res.findings;
+  if (!findings || typeof findings !== 'object' || Array.isArray(findings)) throw guardInvalidOutput();
+  if (typeof findings.integrity !== 'string' || !Array.isArray(findings.hidden_blocks)) throw guardInvalidOutput();
+  if (res.integrity !== undefined && typeof res.integrity !== 'string') throw guardInvalidOutput();
+  return { clean: res.clean, findings };
+}
+
 export function normalizePosting(raw, context = {}) {
   const item = raw && typeof raw === 'object' ? raw : {};
   const rawTitle = toFieldText(item.title);
@@ -575,10 +683,11 @@ export function normalizePosting(raw, context = {}) {
   const rawLocation = toFieldText(item.location);
   const rawDescription = toFieldText(item.description);
   const htmlLike = (s) => /<\/?[a-z][a-z0-9-]*(?:\s[^>]*)?>/i.test(s);
+  const guardFn = typeof context.guardFn === 'function' ? context.guardFn : guardPosting;
 
-  const descGuard = guardPosting(rawDescription, htmlLike(rawDescription) ? 'html' : 'text');
+  const descGuard = runPostingGuard(guardFn, rawDescription, htmlLike(rawDescription) ? 'html' : 'text');
   const metaRaw = [rawTitle, rawCompany, rawLocation].filter(Boolean).join('\n');
-  const metaGuard = guardPosting(metaRaw, htmlLike(metaRaw) ? 'html' : 'text');
+  const metaGuard = runPostingGuard(guardFn, metaRaw, htmlLike(metaRaw) ? 'html' : 'text');
 
   const title = sanitizeText(stripMarkup(rawTitle), LIMITS.title);
   const company = sanitizeText(stripMarkup(rawCompany), LIMITS.company);

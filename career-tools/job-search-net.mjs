@@ -90,8 +90,9 @@ export function isPublicAddress(value) {
     const embedded = `${groups[6] >> 8}.${groups[6] & 255}.${groups[7] >> 8}.${groups[7] & 255}`;
     return !isPrivateIPv4(embedded);
   }
-  if (groups.every((g) => g === 0)) return false; // :: (incl. ::1 below and IPv4-compatible)
-  if (groups.slice(0, 7).every((g) => g === 0)) return false; // ::1
+  if (groups.slice(0, 6).every((g) => g === 0)) return false; // ::/96 (::, ::1, IPv4-compatible)
+  if (groups[0] === 0x0064 && groups[1] === 0xff9b
+    && (groups.slice(2, 6).every((g) => g === 0) || groups[2] === 0x0001)) return false; // NAT64 64:ff9b::/96 and 64:ff9b:1::/48
   if ((groups[0] & 0xfe00) === 0xfc00) return false; // fc00::/7
   if ((groups[0] & 0xffc0) === 0xfe80) return false; // fe80::/10
   if ((groups[0] & 0xff00) === 0xff00) return false; // ff00::/8

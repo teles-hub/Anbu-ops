@@ -3,7 +3,7 @@
 // runtime; fixtures live only in a temporary directory. No real network.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -893,6 +893,150 @@ try {
     assert.throws(() => parseArgs(['--input', 'x', '--json=sim']), UsageError);
   });
 
+  await test('IPv6 ::/96, NAT64 and IPv4-compatible URLs are blocked; public IPv6 still passes', async () => {
+    const blocked = [
+      'https://[::127.0.0.1]/',
+      'https://[::7f00:1]/',
+      'https://[::a9fe:a9fe]/',
+      'https://[64:ff9b::127.0.0.1]/',
+      'https://[64:ff9b::7f00:1]/',
+      'https://[64:ff9b:1::1]/',
+    ];
+    for (const raw of blocked) {
+      assert.throws(() => validateUrlSyntax(raw), (e) => e instanceof NetError && e.code === 'BLOCKED_HOST', raw);
+    }
+    for (const ip of ['::7f00:1', '::127.0.0.1', '::a9fe:a9fe', '64:ff9b::7f00:1', '64:ff9b:1::1']) {
+      assert.equal(isPublicAddress(ip), false, ip);
+    }
+    const ok = validateUrlSyntax('https://[2606:2800:220:1:248:1893:25c8:1946]/');
+    assert.equal(ok.hostname, '[2606:2800:220:1:248:1893:25c8:1946]');
+    assert.equal(isPublicAddress('2606:2800:220:1:248:1893:25c8:1946'), true);
+  });
+
+  await test('XML parser skips CDATA/comments in tag scanning and rejects unclosed CDATA', async () => {
+    const rssTitle = '<rss version="2.0"><channel><item><description><![CDATA[<title>FALSO</title> desc]]></description><title>REAL</title></item></channel></rss>';
+    const itemsTitle = parseRss(rssTitle);
+    assert.equal(itemsTitle.length, 1);
+    assert.equal(itemsTitle[0].title, 'REAL');
+    assert.ok(itemsTitle[0].description.includes('FALSO'));
+
+    const rssClose = '<rss version="2.0"><channel><item><title>X</title><description><![CDATA[antes </description> depois]]></description></item></channel></rss>';
+    const itemsClose = parseRss(rssClose);
+    assert.equal(itemsClose.length, 1);
+    assert.ok(itemsClose[0].description.includes('antes'), itemsClose[0].description);
+    assert.ok(itemsClose[0].description.includes('depois'), itemsClose[0].description);
+
+    const rssComment = '<rss version="2.0"><channel><item><!-- <title>COMENT</title> --><title>REAL</title><description>ok</description></item></channel></rss>';
+    assert.equal(parseRss(rssComment)[0].title, 'REAL');
+
+    const atomCdata = '<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>REAL</title><content><![CDATA[<title>FALSO</title> texto]]></content></entry></feed>';
+    assert.equal(parseAtom(atomCdata)[0].title, 'REAL');
+    const atomComment = '<feed xmlns="http://www.w3.org/2005/Atom"><entry><!-- <title>COMENT</title> --><title>REAL</title><summary>ok</summary></entry></feed>';
+    assert.equal(parseAtom(atomComment)[0].title, 'REAL');
+    const atomClose = '<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>REAL</title><content><![CDATA[antes </content> depois]]></content></entry></feed>';
+    assert.ok(parseAtom(atomClose)[0].description.includes('depois'));
+
+    const unclosed = '<rss version="2.0"><channel><item><title>X</title><description><![CDATA[sem fechar</description></item></channel></rss>';
+    assert.throws(() => parseRss(unclosed), (e) => e && e.code === 'XML_PARSE_ERROR');
+    assert.throws(() => parseXmlFeed(unclosed), (e) => e && e.code === 'XML_PARSE_ERROR');
+    assert.throws(() => parseXmlFeed('<![CDATA[sem fechar'), (e) => e && e.code === 'XML_PARSE_ERROR');
+  });
+
+  await test('normalizePosting fails closed when guardPosting throws or returns malformed output', async () => {
+    const raw = { title: 'Dev', company: 'Acme', description: 'texto', url: 'https://jobs.example.test/vaga/guard' };
+    assert.throws(
+      () => normalizePosting(raw, { source: 'test', guardFn: () => { throw new Error('guard boom'); } }),
+      /guard boom/,
+    );
+    for (const bad of [null, { findings: [], clean: null, integrity: 'clean' }]) {
+      assert.throws(
+        () => normalizePosting(raw, { source: 'test', guardFn: () => bad }),
+        (e) => e && e.code === 'GUARD_INVALID_OUTPUT',
+      );
+    }
+    const flat = normalizePosting(raw, {
+      source: 'test',
+      guardFn: () => ({ clean: 'texto limpo', findings: [], integrity: 'clean' }),
+    });
+    assert.equal(flat.status, 'approved');
+    assert.equal(flat.descriptionText, 'texto limpo');
+  });
+
+  await test('privacy gate CLI exits 2 for synthetic PII in city, state and modality', async () => {
+    const input = join(tmpRoot, 'local.json');
+    const email = makeEmail();
+    const phone = makePhoneParts().formatted;
+    const cnpj = makeCnpj();
+    const cases = [
+      ['--city', 'Cidade ' + email, true],
+      ['--state', phone, true],
+      ['--modality', 'remoto ' + cnpj, false],
+    ];
+    for (const [flag, value, expectGate] of cases) {
+      const r = runCli(['--input', input, flag, value, '--json']);
+      assert.equal(r.status, 2, flag);
+      assert.equal(r.stdout, '', flag);
+      assert.ok(r.stderr.length > 0, flag);
+      assert.ok(!r.stderr.includes(value), flag);
+      if (expectGate) assert.ok(r.stderr.includes('gate de privacidade'), flag);
+    }
+  });
+
+  await test('--out refuses symlinked parent directory and symlinked file via CLI', async () => {
+    const input = join(tmpRoot, 'local.json');
+    const dirType = process.platform === 'win32' ? 'junction' : 'dir';
+    const parentLinks = [
+      { link: join(tmpRoot, 'link-pasta-rastreada'), target: join(REPO_ROOT, 'docs'), leaf: 'anbu-symlink-docs.json', expect: /ignorada/ },
+      { link: join(tmpRoot, 'link-fora-temp'), target: resolve(tmpdir(), '..'), leaf: 'anbu-symlink-fora-temp.json', expect: /tempor/ },
+    ];
+    for (const item of parentLinks) {
+      let created = false;
+      try {
+        symlinkSync(item.target, item.link, dirType);
+        created = true;
+      } catch (err) {
+        if (process.platform === 'win32' && (err.code === 'EPERM' || err.code === 'EACCES')) {
+          console.log(`SKIP - symlink de diret\u00f3rio n\u00e3o permitido pelo SO (${err.code})`);
+        } else {
+          throw err;
+        }
+      }
+      if (!created) continue;
+      try {
+        const outPath = join(item.link, item.leaf);
+        const r = runCli(['--input', input, '--json', '--out', outPath]);
+        assert.equal(r.status, 2, item.link);
+        assert.equal(r.stdout, '', item.link);
+        assert.ok(item.expect.test(r.stderr), r.stderr);
+        assert.equal(existsSync(join(item.target, item.leaf)), false);
+      } finally {
+        try { rmSync(item.link, { force: true }); } catch { /* best effort */ }
+      }
+    }
+
+    const fileLink = join(tmpRoot, 'link-arquivo-rastreado.json');
+    let fileLinkCreated = false;
+    try {
+      symlinkSync(join(REPO_ROOT, 'README.md'), fileLink, 'file');
+      fileLinkCreated = true;
+    } catch (err) {
+      if (process.platform === 'win32' && (err.code === 'EPERM' || err.code === 'EACCES')) {
+        console.log(`SKIP - symlink de arquivo n\u00e3o permitido pelo SO (${err.code})`);
+      } else {
+        throw err;
+      }
+    }
+    if (fileLinkCreated) {
+      try {
+        const r = runCli(['--input', input, '--json', '--out', fileLink]);
+        assert.equal(r.status, 2);
+        assert.equal(r.stdout, '');
+        assert.ok(r.stderr.includes('symlink'), r.stderr);
+      } finally {
+        try { rmSync(fileLink, { force: true }); } catch { /* best effort */ }
+      }
+    }
+  });
   assert.equal(loadSourcesManifest.length, 1);
   console.log(`test_job_search: ${passed} testes ok`);
 } finally {
