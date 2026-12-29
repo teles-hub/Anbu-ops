@@ -39,7 +39,7 @@ node career-tools/job-search.mjs --input <arquivo> --history career-data/vagas-h
 | `--modality` | `remoto`, `hibrido`, `presencial` ou `qualquer` (padrão). |
 | `--limit <n>` | Padrão 20, máximo 100. |
 | `--max-requests <n>` | Padrão 10, máximo 30 (conta requisições de rede, inclusive redirects ficam dentro de cada requisição). |
-| `--out <caminho>` | Grava JSON só em pasta ignorada pelo Git ou temporária; recusa rastreado, `contato.local.json`, `config.local.json`, `career-data/`, `third_party/` e arquivos protegidos. |
+| `--out <caminho>` | Grava JSON só em pasta ignorada pelo Git ou temporária; recusa rastreado, `contato.local.json`, `config.local.json`, `.git/`, `career-data/`, `third_party/`, arquivos protegidos, não ignorado, diretório, symlink de arquivo e symlink de diretório pai que resolva para destino não permitido. |
 | `--dry-run` | Valida flags, manifesto, URLs (sintaxe) e gate de privacidade com zero rede e zero escrita; não grava `--out`. |
 | `--allow-network` | Sem esta flag, fontes remotas são ignoradas (`skipped`). |
 | `--json` | stdout contém apenas JSON; erros e avisos vão para stderr. |
@@ -209,9 +209,9 @@ Checklist antes de adotar um coletor externo (ex.: Reach):
 
 ## SSRF e transporte (`job-search-net.mjs`)
 
-- Somente `https:`; rejeita `http:`, `file:`, `ftp:`, `javascript:`, `data:`, credenciais `user:pass@host`, `localhost`, `*.local`, `*.internal` e hosts sem domínio.
+- Somente `https:`; rejeita `http:`, `file:`, `ftp:`, `javascript:`, `data:`, credenciais `user:pass@host`, `localhost`, `*.localhost`, `*.local`, `*.internal` e hosts sem domínio.
 - IPv4 literais não públicos: `0.0.0.0/8`, `10.0.0.0/8`, `100.64.0.0/10`, `127.0.0.0/8`, `169.254.0.0/16`, `172.16.0.0/12`, `192.0.0.0/24`, `192.168.0.0/16`, `198.18.0.0/15`, `224.0.0.0/4`, `240.0.0.0/4`.
-- IPv6: `::`, `::1`, `fc00::/7`, `fe80::/10`, `ff00::/8` e IPv4-mapeado `::ffff:a.b.c.d` (valida o IPv4 embutido).
+- IPv6: bloqueia `::/96` (inclui `::`, `::1` e IPv4-compatible `::a.b.c.d`), NAT64 `64:ff9b::/96` e `64:ff9b:1::/48`, `fc00::/7`, `fe80::/10` e `ff00::/8`. IPv4-mapeado `::ffff:a.b.c.d` é aceito somente se o IPv4 embutido for público.
 - Lookup DNS `lookup(host, { all: true, verbatim: true })`: rejeita se qualquer endereço resolvido não for público.
 - Até 3 redirects, revalidando cada `Location` (protocolo, host, DNS/lookup).
 - `AbortSignal.timeout(10_000)`; stream com teto real de 2 MiB mesmo sem `Content-Length`; `Content-Type` allowlist (JSON, XML/RSS/Atom, HTML, texto plano).
@@ -220,7 +220,7 @@ Checklist antes de adotar um coletor externo (ex.: Reach):
 
 ## Parsing e limites
 
-- XML (RSS/Atom) rejeita `<!DOCTYPE` e `<!ENTITY` e usa varredura manual sem regex ReDoS.
+- XML (RSS/Atom) rejeita `<!DOCTYPE` e `<!ENTITY` e usa varredura manual sem regex ReDoS; `CDATA` ou comentário XML não fechado é rejeitado.
 - HTML remove `script`, `style`, `noscript`, `template`, `svg`, comentários e tags; decodifica entidades básicas; remove ANSI, controles, zero-width e bidi overrides/isolates.
 - Limites: `title<=200`, `company<=160`, `location<=160`, `sourceUrl<=1024` (remove `utm_*`, `fbclid`, `gclid`, `ref` e fragmento), `descriptionText<=15000`.
 - Campos canônicos: `id` (SHA-256 curto), `source`, `sourceUrl`, `fetchedAt`, `postedAt`, `title`, `company`, `location`, `modality`, `descriptionText`, `keywordScore`, `status`, `untrusted: true`, `guard`, `duplicatesMerged`, `sources`.
@@ -232,8 +232,9 @@ Checklist antes de adotar um coletor externo (ex.: Reach):
 descrição e para os metadados. `guard` guarda os resultados reais
 (`integrity`, `verdict`, `description`, `metadata`); a descrição normalizada usa
 o texto limpo do guard. Vai para `approved` somente `integrity === 'clean'` sem
-`hidden_blocks`; qualquer sinal ou bloco oculto vai para `flagged` (revisão humana). Erro de guard/fonte vai para
-`blocked` sem expor o texto bruto. O fluxo obrigatório
+`hidden_blocks`; qualquer sinal ou bloco oculto vai para `flagged` (revisão humana). Erro de guard/fonte
+ou saída inválida do `posting-guard` (exceção ou fora do contrato) vai para `blocked` sem expor o texto
+bruto — falha fechada: nada é promovido a `approved`. O fluxo obrigatório
 `matching -> humanizador -> check-facts -> render-cv-local` continua manual e
 não é automatizado nem pulado.
 

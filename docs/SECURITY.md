@@ -28,6 +28,16 @@ In an interactive terminal, phone and e-mail are read without character echo. In
 
 Contact files are written with restrictive mode bits on POSIX systems when supported. On Windows, effective permissions depend on inherited directory ACLs and the user account.
 
+## Network and local writes
+
+- Network access is opt-in with `--allow-network`; sources must use public `https:` URLs without credentials or `localhost`, `*.localhost`, `*.local`, and `*.internal` hosts. DNS lookup must return only public addresses.
+- SSRF checks reject private IPv4 ranges and IPv6 `::/96` (including `::`, `::1`, and IPv4-compatible addresses), NAT64 `64:ff9b::/96` and `64:ff9b:1::/48`, `fc00::/7`, `fe80::/10`, and `ff00::/8`; IPv4-mapped `::ffff:a.b.c.d` is allowed only when the embedded IPv4 address is public.
+- Remote fetches use `credentials: 'omit'`, manual redirects (at most 3, each revalidated), a 10 s timeout, a 2 MiB response cap even without `Content-Length`, a `Content-Type` allowlist, one in-flight request per host with a minimum 500 ms interval, and no automatic retry on 429/503.
+- XML rejects `DOCTYPE`/`ENTITY` and unclosed `CDATA` or comments. Invalid `posting-guard` output or a guard/source error sends the posting to `blocked` without exposing raw text (fail closed; nothing becomes `approved`).
+- The privacy gate blocks Brazilian CPF, CNPJ, e-mail, and phone data in query parameters and URLs with `exit 2`, without echoing values. Inputs refuse `contato.local.json`, `config.local.json`, `secrets.json`, `.env`, and `career-data/` paths.
+- `--out` refuses tracked files, `contato.local.json`/`config.local.json`, protected files, directories, `.git/`, `career-data/`, `third_party/`, non-ignored paths, file symlinks, and parent-directory symlinks resolving to a disallowed destination; outside the repository, only temporary directories are allowed. Local history refuses tracked paths, private/protected files (`contato.local.json`, `config.local.json`, `secrets.json`, `.env`, `*.local.json`), non-ignored paths, directories, symlinks (including parent-directory symlinks), and locations outside the repository except temporary directories; inside the repository, `career-data/` is allowed. History stores metadata only (no description, résumé content, or PII), with atomic writes and `0o600` on POSIX; `inscrita` never expires, downgrading requires `--force-status`, and `--record-seen` preserves active status and `updatedAt` without renewing the TTL.
+- The renderer writes to a file by default and injects contact details only at the final step; `--stdout` is explicit and warned.
+
 ## Leak scanner
 
 Run:
@@ -42,7 +52,7 @@ The scanner reports only relative path, line, rule, and category; it must not pr
 
 `--strict` turns warnings into failures. Warnings can be false positives and must be reviewed; do not silence entire categories with broad allowlist entries. Allowlist entries must be restricted to a file, rule, and content hash, with a reason.
 
-`--history` examines paths changed in commits available locally. Detection is heuristic; it does not guarantee detection of every secret, does not fetch remote history missing from the clone, and does not replace specialized tools. Binary formats such as PDFs, images, archives, and executables are not content-scanned.
+`--history` examines paths changed in commits available locally. Detection is heuristic; it does not guarantee detection of every secret, does not fetch remote history missing from the clone, and does not replace specialized tools. Binary formats such as PDFs, images, archives, and executables are not content-scanned. `--history` is optional and may flag old credentials that are no longer present in the current version.
 
 If a real credential appears in the repository or its history, treat it as compromised: revoke/rotate it with the provider before considering history cleanup. Removing the value from the current commit does not invalidate the credential or erase clones, caches, or forks.
 

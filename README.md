@@ -32,19 +32,19 @@ Requisitos: Node.js 22, Python 3.12 (humanizador e utilitários Python) e Git. O
 ```sh
 git clone https://github.com/teles-hub/Anbu-ops.git && cd Anbu-ops
 
-# Verificação local não interativa
+# Gera as pontes de agentes (não versionadas) e verifica
+node career-tools/sync-agents.mjs
 node career-tools/sync-agents.mjs --check
+
+# Verificação local não interativa
 node career-tools/job-search.mjs --help
 node career-tools/test_job_search.mjs
 
 # Configuração local opcional (interativa; salva contato fora do Git)
 node career-tools/setup.mjs
-
-# Apenas ao regenerar as pontes depois de editar AGENTS.md
-node career-tools/sync-agents.mjs
 ```
 
-O `setup.mjs` coleta telefone e e-mail com entrada oculta somente em terminal interativo (sem TTY, a coleta é ignorada) e grava `config.local.json` e `career-data/contato.local.json`, ambos fora do Git. As demais suítes e o `leak-scan.mjs` estão em [Desenvolvimento, testes e licença](#desenvolvimento-testes-e-licença).
+As pontes geradas pelo `sync-agents.mjs` são ignoradas pelo Git; rode-o novamente após editar `AGENTS.md`. O `setup.mjs` coleta telefone e e-mail com entrada oculta somente em terminal interativo (sem TTY, a coleta é ignorada) e grava `config.local.json` e `career-data/contato.local.json`, ambos fora do Git. As demais suítes e o `leak-scan.mjs` estão em [Desenvolvimento, testes e licença](#desenvolvimento-testes-e-licença).
 
 O projeto não faz scraping autenticado (login, cookies ou contorno de anti-bot). Coletores externos opcionais, como `Reach`, ficam fora do repositório e entram apenas via `--input`; o contrato está em [`docs/FASE3-PESQUISA-VAGAS.md`](docs/FASE3-PESQUISA-VAGAS.md).
 
@@ -78,9 +78,9 @@ Candidatura é sempre manual: só após sua confirmação a vaga muda para `insc
 
 O Anbu-ops é local-first, mas não é uma barreira de isolamento contra o sistema operacional ou o provedor do modelo de IA. O `.gitignore` reduz commits acidentais e não impede leitura por processos com permissão; prompts enviados a um modelo remoto podem ser processados pelo provedor. O uso de dados reais depende de permissões locais (sandbox do agente, sistema operacional e diretório de saída).
 
-- **Rede e transporte:** offline por padrão; fontes remotas só com `--allow-network`, apenas HTTPS público, sem cookies, credenciais na URL ou cabeçalhos de autorização. O transporte valida DNS/SSRF (rejeita faixas privadas IPv4/IPv6, incluindo `::/96` e NAT64), revalida cada redirect (máximo de 3), aplica timeout de 10 s, teto de 2 MiB por resposta, allowlist de `Content-Type`, uma requisição em andamento por host com intervalo mínimo de 500 ms e nenhum retry automático em 429/503. XML com `DOCTYPE`/`ENTITY` ou `CDATA` não fechado é rejeitado; saída inválida ou exceção do `posting-guard.mjs` torna a vaga `blocked` (falha fechada).
-- **Privacidade e escrita:** o gate bloqueia CPF, CNPJ, e-mail e telefone brasileiro em parâmetros e URLs (`exit 2`, sem ecoar os valores). O `--out` recusa arquivos rastreados, privados (`contato.local.json`, `config.local.json`), protegidos, não ignorados e symlinks de arquivo, além de symlinks de diretório pai que resolvam para destino não permitido; o histórico local recusa caminhos rastreados, privados/protegidos, não ignorados e symlinks. O histórico guarda apenas metadados sem descrição, currículo ou PII, com escrita atômica e `0o600` em POSIX; `inscrita` nunca expira, rebaixar exige `--force-status` e `--record-seen` preserva status ativo e `updatedAt` sem renovar TTL. O renderizador grava o currículo em arquivo por padrão e injeta o contato apenas no fim; `--stdout` é explícito e avisado.
-- **Controle humano:** nenhuma candidatura é automática; o agente só escreve o rascunho após aprovação no checkpoint e nunca registra `inscrita` sozinho. O `leak-scan.mjs` é heurístico, não inspeciona PDFs, imagens, arquivos compactados ou outros binários e não substitui revisão humana nem ferramentas especializadas de secret scanning; `--history` é opcional e pode sinalizar credenciais antigas já removidas da versão atual.
+- **Rede e transporte:** offline por padrão; fontes remotas só com `--allow-network`, apenas HTTPS público, sem cookies, credenciais na URL ou cabeçalhos de autorização. O transporte bloqueia faixas privadas IPv4/IPv6 (incluindo `::/96`, IPv4-compatible e NAT64), revalida no máximo 3 redirects, limita tempo (10 s), tamanho (2 MiB), `Content-Type` e taxa por host e não repete 429/503; XML com `DOCTYPE`/`ENTITY` ou `CDATA` não fechado é rejeitado e falha do `posting-guard.mjs` marca a vaga `blocked` (falha fechada). Detalhes: [SSRF e transporte](docs/FASE3-PESQUISA-VAGAS.md#ssrf-e-transporte-job-search-netmjs), [parsing e limites](docs/FASE3-PESQUISA-VAGAS.md#parsing-e-limites), [integração com posting-guard](docs/FASE3-PESQUISA-VAGAS.md#integração-com-posting-guard) e [rede e escrita local](docs/SEGURANCA.md#rede-e-escrita-local).
+- **Privacidade e escrita:** o gate bloqueia CPF, CNPJ, e-mail e telefone brasileiro em parâmetros e URLs (`exit 2`, sem ecoar valores). `--out` e o histórico local recusam caminhos rastreados, privados/protegidos, não ignorados, diretórios e symlinks; o histórico guarda só metadados sem PII, com escrita atômica e `0o600` em POSIX. `inscrita` nunca expira, rebaixar exige `--force-status` e `--record-seen` preserva status ativo e `updatedAt` sem renovar TTL. O renderizador grava em arquivo por padrão e injeta o contato só no fim; `--stdout` é explícito e avisado. Detalhes: [privacidade](docs/FASE3-PESQUISA-VAGAS.md#privacidade), [histórico local](docs/FASE3-PESQUISA-VAGAS.md#histórico-local-job-historymjs) e [escrita local](docs/SEGURANCA.md#rede-e-escrita-local).
+- **Controle humano:** nenhuma candidatura é automática; o agente só escreve o rascunho após aprovação no checkpoint e nunca registra `inscrita` sozinho. O `leak-scan.mjs` é heurístico, não inspeciona PDFs, imagens, arquivos compactados ou outros binários e não substitui revisão humana nem ferramentas de secret scanning; `--history` é opcional e pode sinalizar credenciais antigas já removidas. Detalhes: [limites dos agentes](docs/SEGURANCA.md#limites-dos-agentes) e [scanner](docs/SEGURANCA.md#scanner-anti-vazamento).
 
 Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECURITY.md) (limites dos agentes, entrada oculta do setup e scanner), [FASE3-PESQUISA-VAGAS.md](docs/FASE3-PESQUISA-VAGAS.md) (SSRF, parsing, histórico e contrato `--input`) e [opencode-permissions.md](docs/opencode-permissions.md) (exemplo de permissões).
 

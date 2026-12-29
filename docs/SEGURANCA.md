@@ -28,6 +28,16 @@ Em terminal interativo, telefone e e-mail são lidos sem eco dos caracteres. Em 
 
 Os arquivos de contato são gravados com modo restrito em sistemas POSIX quando suportado. No Windows, as permissões efetivas dependem das ACLs herdadas do diretório e da conta do usuário.
 
+## Rede e escrita local
+
+- O acesso à rede é opt-in com `--allow-network`; as fontes devem usar URLs `https:` públicas, sem credenciais nem hosts `localhost`, `*.localhost`, `*.local` ou `*.internal`. A consulta DNS precisa retornar somente endereços públicos.
+- As verificações de SSRF rejeitam faixas IPv4 privadas e IPv6 `::/96` (incluindo `::`, `::1` e endereços IPv4-compatible), NAT64 `64:ff9b::/96` e `64:ff9b:1::/48`, `fc00::/7`, `fe80::/10` e `ff00::/8`; IPv4-mapeado `::ffff:a.b.c.d` só é aceito quando o IPv4 embutido é público.
+- Requisições remotas usam `credentials: 'omit'`, redirects manuais (no máximo 3, cada um revalidado), timeout de 10 s, teto de 2 MiB por resposta mesmo sem `Content-Length`, allowlist de `Content-Type`, uma requisição em andamento por host com intervalo mínimo de 500 ms e nenhum retry automático em 429/503.
+- XML rejeita `DOCTYPE`/`ENTITY` e `CDATA` ou comentário não fechado. Saída inválida do `posting-guard` ou erro de guard/fonte envia a vaga para `blocked` sem expor o texto bruto (falha fechada; nada é promovido a `approved`).
+- O gate de privacidade bloqueia CPF, CNPJ, e-mail e telefone brasileiro em parâmetros e URLs com `exit 2`, sem ecoar os valores. As entradas recusam `contato.local.json`, `config.local.json`, `secrets.json`, `.env` e caminhos em `career-data/`.
+- O `--out` recusa arquivos rastreados, `contato.local.json`/`config.local.json`, arquivos protegidos, diretórios, `.git/`, `career-data/`, `third_party/`, caminhos não ignorados, symlinks de arquivo e symlinks de diretório pai que resolvam para destino não permitido; fora do repositório, só diretórios temporários são permitidos. O histórico local recusa caminhos rastreados, arquivos privados/protegidos (`contato.local.json`, `config.local.json`, `secrets.json`, `.env`, `*.local.json`), caminhos não ignorados, diretórios, symlinks (inclusive no caminho pai) e locais fora do repositório que não estejam em diretório temporário; dentro do repositório, `career-data/` é permitido. O histórico guarda apenas metadados (sem descrição, currículo ou PII), com escrita atômica e `0o600` em POSIX; `inscrita` nunca expira, rebaixar exige `--force-status` e `--record-seen` preserva status ativo e `updatedAt` sem renovar o TTL.
+- O renderizador grava em arquivo por padrão e injeta o contato apenas na etapa final; `--stdout` é explícito e avisado.
+
 ## Scanner anti-vazamento
 
 Execute:
@@ -42,7 +52,7 @@ O scanner emite apenas caminho relativo, linha, regra e categoria; não deve imp
 
 `--strict` transforma avisos em falhas. Avisos podem ser falsos positivos e precisam de revisão; não devem ser silenciados com exceções amplas. A allowlist deve ser restrita a arquivo, regra e hash do trecho, com justificativa.
 
-`--history` examina os caminhos alterados nos commits disponíveis localmente. O scanner usa padrões e validações heurísticas; ele não garante detecção de todo segredo, não consulta histórico remoto que não esteja disponível no clone e não substitui ferramentas especializadas. Arquivos binários como PDFs, imagens, arquivos compactados e executáveis não têm seu conteúdo inspecionado.
+`--history` examina os caminhos alterados nos commits disponíveis localmente. O scanner usa padrões e validações heurísticas; ele não garante detecção de todo segredo, não consulta histórico remoto que não esteja disponível no clone e não substitui ferramentas especializadas. Arquivos binários como PDFs, imagens, arquivos compactados e executáveis não têm seu conteúdo inspecionado. `--history` é opcional e pode sinalizar credenciais antigas que já não estão presentes na versão atual.
 
 Se uma credencial real aparecer no repositório ou no histórico, considere-a comprometida: revogue-a/rotacione-a no provedor antes de avaliar a remoção do histórico. Remover o valor do commit atual não invalida a credencial nem apaga clones, caches ou forks.
 
