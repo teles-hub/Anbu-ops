@@ -167,7 +167,7 @@ try {
 
     const byCompanyTitle = recordHistoryEntry({
       id: 'posting-c', company: 'Acme', title: 'Backend Node.js', status: 'vista',
-    }, file, { now: '2026-01-05T00:00:00.000Z' });
+    }, file, { now: '2026-01-05T00:00:00.000Z', allowDowngrade: true });
     assert.equal(byCompanyTitle.total, 1);
     entries = entriesOf(file);
     assert.equal(entries.length, 1);
@@ -232,12 +232,69 @@ try {
     entries = readHistory(file).entries;
     assert.equal(entries[0].status, 'inscrita');
     assert.equal(entries[0].seenAt, fixedNow);
-    assert.equal(entries[0].updatedAt, '2026-02-01T00:00:00.000Z');
+    assert.equal(entries[0].updatedAt, fixedNow);
 
     const flaggedOnly = tmpFile('seen-flagged-only.jsonl');
     const res3 = recordPostingsSeen([flagged], flaggedOnly, { now: fixedNow });
     assert.equal(res3.total, 0);
     assert.equal(existsSync(flaggedOnly), false);
+  });
+
+  await test('recordPostingsSeen preserves active updatedAt/status and reactivates expired descartada as vista', async () => {
+    const activeAt = '2025-12-20T00:00:00.000Z';
+    const later = '2026-01-02T00:00:00.000Z';
+    const old = '2025-01-01T00:00:00.000Z';
+    const makePosting = (id) => ({
+      id, sourceUrl: `https://jobs.example.test/${id}`, company: 'Acme', title: id, status: 'approved',
+    });
+    const cases = [
+      ['descartada-active', 'descartada', activeAt, 'descartada', activeAt],
+      ['vista-active', 'vista', activeAt, 'vista', activeAt],
+      ['inscrita-active', 'inscrita', old, 'inscrita', old],
+      ['descartada-expired', 'descartada', old, 'vista', later],
+    ];
+    for (const [name, initialStatus, initialUpdatedAt, expectedStatus, expectedUpdatedAt] of cases) {
+      const file = tmpFile(`seen-${name}.jsonl`);
+      const id = `case-${name}`;
+      recordHistoryEntry({
+        id, url: `https://jobs.example.test/${id}`, company: 'Acme', title: id,
+        status: initialStatus, seenAt: initialUpdatedAt, updatedAt: initialUpdatedAt,
+      }, file, { now: initialUpdatedAt });
+      const before = readFileSync(file, 'utf8');
+      recordPostingsSeen([makePosting(id)], file, { now: later });
+      const after = readFileSync(file, 'utf8');
+      const entry = readHistory(file).entries[0];
+      assert.equal(entry.status, expectedStatus, name);
+      assert.equal(entry.updatedAt, expectedUpdatedAt, name);
+      if (expectedUpdatedAt === initialUpdatedAt) assert.equal(after, before, name);
+    }
+  });
+
+  await test('manual record blocks inscrita downgrade without --force-status and leaves file untouched', async () => {
+    const file = tmpFile('downgrade.jsonl');
+    const initial = '2026-01-02T03:04:05.000Z';
+    recordHistoryEntry({
+      id: 'ins-1', url: 'https://jobs.example.test/ins-1', company: 'Acme', title: 'Dev', status: 'inscrita',
+    }, file, { now: initial });
+    const before = readFileSync(file);
+    assert.throws(
+      () => recordHistoryEntry({ id: 'ins-1', status: 'vista' }, file, { now: '2026-01-03T00:00:00.000Z' }),
+      (err) => err instanceof HistoryError && err.code === 'HISTORY_USAGE' && err.message.includes('--force-status'),
+    );
+    assert.deepEqual(readFileSync(file), before);
+    for (const status of ['vista', 'descartada']) {
+      let r = runCli(['record', '--file', file, '--status', status, '--id', 'ins-1', '--json']);
+      assert.equal(r.status, 2, status);
+      assert.equal(r.stdout, '', status);
+      assert.ok(r.stderr.includes('--force-status'), r.stderr);
+      assert.deepEqual(readFileSync(file), before, status);
+    }
+    let r = runCli(['record', '--file', file, '--status', 'descartada', '--id', 'ins-1', '--force-status', '--json']);
+    assert.equal(r.status, 0, r.stderr);
+    const data = JSON.parse(r.stdout);
+    assert.equal(data.entry.status, 'descartada');
+    assert.notEqual(data.entry.updatedAt, initial);
+    assert.equal(readHistory(file).entries[0].status, 'descartada');
   });
 
   await test('corrupted JSONL and unknown fields fail without overwriting the file', async () => {
@@ -291,7 +348,7 @@ try {
   await test('CLI --help, missing file check, record/check/list/stats --json purity and error exit codes', async () => {
     let r = runCli(['--help']);
     assert.equal(r.status, 0, r.stderr);
-    for (const token of ['check', 'record', 'list', 'stats', '--status', '--ttl-days', '--file', '--history', '--json']) {
+    for (const token of ['check', 'record', 'list', 'stats', '--status', '--ttl-days', '--file', '--history', '--force-status', '--json']) {
       assert.ok(r.stdout.includes(token), token);
     }
     const badArgs = [

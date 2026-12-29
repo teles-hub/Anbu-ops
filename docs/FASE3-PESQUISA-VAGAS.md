@@ -148,7 +148,9 @@ node career-tools/job-history.mjs stats --file career-data/vagas-historico.local
 
 - `record` exige `--status` e ao menos `--id`, `--url` ou `--company` + `--title`.
   Use `--status vista|descartada` na triagem; `--status inscrita` só após
-  confirmação explícita do usuário.
+  confirmação explícita do usuário. Rebaixar `inscrita` para `vista`/`descartada`
+  no `record` manual exige `--force-status` (sem a flag o comando falha sem alterar
+  o arquivo); `--record-seen` preserva status ativo e `updatedAt`, sem renovar TTL.
 - `list` mostra somente entradas ativas; `stats` e `check` contam por status.
 - `--json` escreve somente JSON limpo em stdout; erros vão para stderr com `exit 2`.
 - `--file` e `--history` são equivalentes para escolher o caminho.

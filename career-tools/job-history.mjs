@@ -348,7 +348,7 @@ function buildEntry(raw, { nowIso }) {
   return entry;
 }
 
-function mergeGroup(group, incoming, { preserveStatus }) {
+function mergeGroup(group, incoming, { preserveStatus, allowDowngrade = false, nowIso, ttlDays }) {
   const base = orderedEntry(group.length > 0 ? group[0] : incoming);
   const fields = ['id', 'canonicalUrl', 'companyKey', 'titleKey', 'company', 'title'];
   for (const other of group.slice(1)) {
@@ -362,16 +362,37 @@ function mergeGroup(group, incoming, { preserveStatus }) {
       if (!base[field] && incoming[field]) base[field] = incoming[field];
     }
     if (Date.parse(incoming.seenAt) < Date.parse(base.seenAt)) base.seenAt = incoming.seenAt;
-    if (Date.parse(incoming.updatedAt) > Date.parse(base.updatedAt)) base.updatedAt = incoming.updatedAt;
   }
   if (!base.companyKey) base.companyKey = normalizeForMatch(base.company);
   if (!base.titleKey) base.titleKey = normalizeForMatch(base.title);
   if (preserveStatus && group.length > 0) {
-    const statuses = group.map((entry) => entry.status);
-    if (statuses.includes('inscrita')) base.status = 'inscrita';
-    else if (statuses.includes('descartada')) base.status = 'descartada';
-    else base.status = incoming.status;
+    const active = group.filter((entry) => isEntryActive(entry, { now: nowIso, ttlDays }));
+    if (active.length > 0) {
+      const statuses = active.map((entry) => entry.status);
+      if (statuses.includes('inscrita')) base.status = 'inscrita';
+      else if (statuses.includes('descartada')) base.status = 'descartada';
+      else base.status = 'vista';
+      let latest = group[0].updatedAt;
+      for (const entry of group.slice(1)) {
+        if (Date.parse(entry.updatedAt) > Date.parse(latest)) latest = entry.updatedAt;
+      }
+      base.updatedAt = latest;
+    } else {
+      base.status = incoming.status;
+      base.updatedAt = incoming.updatedAt;
+    }
   } else {
+    if (group.length > 0 && !allowDowngrade && incoming.status !== 'inscrita'
+      && group.some((entry) => entry.status === 'inscrita')) {
+      throw new HistoryError(`registro inscrito n\u00e3o pode ser rebaixado para ${incoming.status} sem --force-status`, 'HISTORY_USAGE');
+    }
+    if (group.length > 0) {
+      let latest = group[0].updatedAt;
+      for (const entry of group.slice(1)) {
+        if (Date.parse(entry.updatedAt) > Date.parse(latest)) latest = entry.updatedAt;
+      }
+      base.updatedAt = Date.parse(incoming.updatedAt) > Date.parse(latest) ? incoming.updatedAt : latest;
+    }
     base.status = incoming.status;
   }
   return orderedEntry(base);
@@ -416,9 +437,11 @@ export function recordHistoryEntries(inputs, filePath, options = {}) {
   const ttlDays = validateTtlDays(options.ttlDays);
   const nowIso = normalizeNow(options.now);
   const preserveStatus = Boolean(options.preserveStatus);
+  const allowDowngrade = Boolean(options.allowDowngrade);
   const incomingEntries = list.map((raw) => buildEntry(raw, { nowIso }));
   const { entries: existing } = readHistoryAt(target);
-  let current = existing.map(orderedEntry);
+  const original = existing.map((entry) => orderedEntry(entry));
+  let current = existing.map((entry) => orderedEntry(entry));
   const recorded = [];
   let created = 0;
   let updated = 0;
@@ -436,7 +459,7 @@ export function recordHistoryEntries(inputs, filePath, options = {}) {
       }
     }
     const group = current.filter((entry) => groupSet.has(entry));
-    const merged = mergeGroup(group, incoming, { preserveStatus });
+    const merged = mergeGroup(group, incoming, { preserveStatus, allowDowngrade, nowIso, ttlDays });
     recorded.push(merged);
     if (group.length === 0) {
       current = [...current, merged];
@@ -459,7 +482,9 @@ export function recordHistoryEntries(inputs, filePath, options = {}) {
     }
   }
   const pruned = current.filter((entry) => isEntryActive(entry, { now: nowIso, ttlDays }));
-  writeHistory(target, pruned);
+  const unchanged = pruned.length === original.length
+    && pruned.every((entry, index) => JSON.stringify(entry) === JSON.stringify(original[index]));
+  if (!unchanged) writeHistory(target, pruned);
   const kept = new Set(pruned);
   return {
     path: target,
@@ -522,6 +547,7 @@ Record:
   --company <texto>      empresa
   --title <texto>        título da vaga
   --file <caminho>       caminho do JSONL (também aceita --history)
+  --force-status         permite rebaixar inscrita para vista/descartada no record manual
   --json                 imprime somente JSON determinístico em stdout
   -h, --help             mostra esta ajuda`;
 
@@ -535,13 +561,14 @@ const VALUE_FLAGS = new Map([
   ['--company', 'company'],
   ['--title', 'title'],
 ]);
-const BOOL_FLAGS = new Map([['--json', 'json'], ['--help', 'help'], ['-h', 'help']]);
+const BOOL_FLAGS = new Map([['--json', 'json'], ['--help', 'help'], ['-h', 'help'], ['--force-status', 'forceStatus']]);
 const COMMANDS = new Set(['check', 'record', 'list', 'stats']);
 
 export function parseCliArgs(argv) {
   const args = {
     command: undefined, file: undefined, ttlDays: undefined, status: undefined,
-    id: undefined, url: undefined, company: undefined, title: undefined, json: false, help: false,
+    id: undefined, url: undefined, company: undefined, title: undefined,
+    forceStatus: false, json: false, help: false,
   };
   for (let i = 0; i < argv.length; i++) {
     let token = argv[i];
@@ -613,7 +640,7 @@ export async function main(argv = process.argv.slice(2)) {
         status: args.status,
         seenAt: nowIso,
         updatedAt: nowIso,
-      }, file, { ttlDays, now: nowIso });
+      }, file, { ttlDays, now: nowIso, allowDowngrade: Boolean(args.forceStatus) });
       if (args.json) {
         process.stdout.write(JSON.stringify({
           ok: true, path: res.path, action: res.updated > 0 ? 'updated' : 'created', entry: res.entry, total: res.total,
