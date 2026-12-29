@@ -31,26 +31,17 @@ Da entrada de uma vaga pública até o currículo final em Markdown — sem scra
 
 **1. Entrada e triagem**
 
-```mermaid
-flowchart LR
-    A["Entrada / fontes +<br/>gate de privacidade pré-fetch<br/>(job-search.mjs)"] --> P["Sanitização +<br/>posting-guard.mjs<br/>(job-search-parse.mjs)"]
-    P --> S["Dedupe, filtros,<br/>--history e --limit<br/>(job-history.mjs)"]
-    S --> O["Saída e --out<br/>(approved / flagged)"]
-    O -->|Flagged| H["Revisão humana"]
-    O -->|Approved| R["--record-seen<br/>(vista)"]
-    O -->|Approved| C["commute-class.mjs<br/>→ Checkpoint humano<br/>(segue na etapa 2)"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-intake-pt-dark.svg">
+  <img alt="Fluxo 1: entrada de vagas públicas, sanitização, posting-guard, deduplicação, histórico e triagem até o checkpoint humano" src="docs/assets/workflow-intake-pt-light.svg" width="100%">
+</picture>
 
 **2. Preparação do currículo (pós-aprovação)**
 
-```mermaid
-flowchart LR
-    M["Matching e rascunho<br/>(agente)"] --> H["Humanizador local<br/>(li-human)"]
-    H --> F["Fact Checker<br/>(check-facts-ptbr.mjs)"]
-    F -->|Falha| M
-    F -->|Fatos válidos| R["Renderização local<br/>(render-cv-local.mjs)"]
-    R --> L["leak-scan.mjs +<br/>Markdown final"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-resume-pt-dark.svg">
+  <img alt="Fluxo 2: matching e rascunho pelo agente, humanização local, fact check, renderização local e leak-scan até o Markdown final" src="docs/assets/workflow-resume-pt-light.svg" width="100%">
+</picture>
 
 Candidatura é sempre manual: só após sua confirmação a vaga muda para `inscrita` no `job-history.mjs`.
 

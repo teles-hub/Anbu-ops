@@ -31,26 +31,17 @@ From public job intake to final Markdown resume — no authenticated scraping an
 
 **1. Intake and triage**
 
-```mermaid
-flowchart LR
-    A["Input / sources +<br/>pre-fetch privacy gate<br/>(job-search.mjs)"] --> P["Sanitization +<br/>posting-guard.mjs<br/>(job-search-parse.mjs)"]
-    P --> S["Dedupe, filters,<br/>--history and --limit<br/>(job-history.mjs)"]
-    S --> O["Output and --out<br/>(approved / flagged)"]
-    O -->|Flagged| H["Human review"]
-    O -->|Approved| R["--record-seen<br/>(vista)"]
-    O -->|Approved| C["commute-class.mjs<br/>→ Human checkpoint<br/>(continues in step 2)"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-intake-en-dark.svg">
+  <img alt="Flow 1: public job intake, sanitization, posting-guard, deduplication, history, and triage up to the human checkpoint" src="docs/assets/workflow-intake-en-light.svg" width="100%">
+</picture>
 
 **2. Resume preparation (post-approval)**
 
-```mermaid
-flowchart LR
-    M["Matching and draft<br/>(agent)"] --> H["Local humanizer<br/>(li-human)"]
-    H --> F["Fact Checker<br/>(check-facts-ptbr.mjs)"]
-    F -->|Failed| M
-    F -->|Valid facts| R["Local rendering<br/>(render-cv-local.mjs)"]
-    R --> L["leak-scan.mjs +<br/>final Markdown"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/workflow-resume-en-dark.svg">
+  <img alt="Flow 2: agent matching and draft, local humanization, fact check, local rendering, and leak-scan to the final Markdown" src="docs/assets/workflow-resume-en-light.svg" width="100%">
+</picture>
 
 Applying is always manual: only after your confirmation does the posting change to `inscrita` in `job-history.mjs`.
 

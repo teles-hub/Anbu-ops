@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 290" role="img" aria-labelledby="title desc">
+  <title id="title">Job intake and triage flow (Anbu-ops)</title>
+  <desc id="desc">From public job intake to the human checkpoint: job-search.mjs, job-search-parse.mjs, and job-history.mjs, with Flagged and Approved branches.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#6e7681"/>
+    </marker>
+  </defs>
+  <rect x="20" y="91" width="160" height="108" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.4"/>
+  <rect x="206" y="91" width="196" height="108" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.4"/>
+  <rect x="428" y="91" width="160" height="108" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.4"/>
+  <rect x="614" y="115" width="174" height="60" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.4"/>
+  <rect x="894" y="34" width="182" height="46" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.4"/>
+  <rect x="894" y="96" width="182" height="72" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.4"/>
+  <rect x="894" y="184" width="182" height="72" rx="8" fill="#161b22" stroke="#30363d" stroke-width="1.4"/>
+  <path d="M 180 145 H 206" fill="none" stroke="#6e7681" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M 402 145 H 428" fill="none" stroke="#6e7681" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M 588 145 H 614" fill="none" stroke="#6e7681" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M 788 122 H 858 V 57 H 894" fill="none" stroke="#6e7681" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M 788 132 H 894" fill="none" stroke="#6e7681" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <path d="M 788 163 H 858 V 220 H 894" fill="none" stroke="#6e7681" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" marker-end="url(#arrow)"/>
+  <text x="100" y="131" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12" font-weight="400" fill="#e6edf3">Input / sources</text>
+  <text x="100" y="149" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12" font-weight="400" fill="#e6edf3">+ pre-fetch gate</text>
+  <text x="100" y="167" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#8b949e">job-search.mjs</text>
+  <text x="304" y="131" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12" font-weight="400" fill="#e6edf3">Sanitization +</text>
+  <text x="304" y="149" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#e6edf3">posting-guard.mjs</text>
+  <text x="304" y="167" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#8b949e">job-search-parse.mjs</text>
+  <text x="508" y="115" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12" font-weight="400" fill="#e6edf3">Dedupe, filters,</text>
+  <text x="508" y="132" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#e6edf3">--limit</text>
+  <text x="508" y="149" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#8b949e">job-search.mjs</text>
+  <text x="508" y="166" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#e6edf3">+ --history</text>
+  <text x="508" y="183" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#8b949e">job-history.mjs</text>
+  <text x="701" y="140" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12" font-weight="400" fill="#e6edf3">Output and --out</text>
+  <text x="701" y="158" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#8b949e">approved / flagged</text>
+  <text x="985" y="61" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12" font-weight="400" fill="#e6edf3">Human review</text>
+  <text x="985" y="118" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#e6edf3">--record-seen</text>
+  <text x="985" y="136" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12" font-weight="400" fill="#e6edf3">(vista)</text>
+  <text x="985" y="154" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#8b949e">job-history.mjs</text>
+  <text x="985" y="206" text-anchor="middle" font-family="ui-monospace, SFMono-Regular, Menlo, Consolas, monospace" font-size="11" font-weight="400" fill="#e6edf3">commute-class.mjs →</text>
+  <text x="985" y="224" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="12" font-weight="400" fill="#e6edf3">Human checkpoint</text>
+  <text x="985" y="242" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="400" fill="#8b949e">(step 2)</text>
+  <text x="823" y="114" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#d29922">Flagged</text>
+  <text x="841" y="146" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#3fb950">Approved</text>
+  <text x="823" y="180" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, Arial, sans-serif" font-size="11" font-weight="600" fill="#3fb950">Approved</text>
+</svg>
