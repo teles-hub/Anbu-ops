@@ -198,6 +198,7 @@ try {
       assert.equal(r.status, 1, r.stdout + r.stderr);
       const pj = JSON.parse(r.stdout);
       assert.ok(pj.findings.some((item) => item.id === 'unreadable-file' && item.severity === 'error'));
+      console.log('test_leak_scan: unreadable-file ok (POSIX chmod 000 executado)');
     } finally {
       try { chmodSync(unreadablePath, 0o644); } catch {}
       rmSync(unreadablePath, { force: true });
