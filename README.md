@@ -32,9 +32,8 @@ Requisitos: Node.js 22, Python 3.12 (humanizador e utilitários Python) e Git. O
 ```sh
 git clone https://github.com/teles-hub/Anbu-ops.git && cd Anbu-ops
 
-# Gera as pontes de agentes (não versionadas) e verifica
+# Gera as pontes de agentes (não versionadas)
 node career-tools/sync-agents.mjs
-node career-tools/sync-agents.mjs --check
 
 # Verificação local não interativa
 node career-tools/job-search.mjs --help
@@ -44,7 +43,7 @@ node career-tools/test_job_search.mjs
 node career-tools/setup.mjs
 ```
 
-As pontes geradas pelo `sync-agents.mjs` são ignoradas pelo Git; rode-o novamente após editar `AGENTS.md`. O `setup.mjs` coleta telefone e e-mail com entrada oculta somente em terminal interativo (sem TTY, a coleta é ignorada) e grava `config.local.json` e `career-data/contato.local.json`, ambos fora do Git. As demais suítes e o `leak-scan.mjs` estão em [Desenvolvimento, testes e licença](#desenvolvimento-testes-e-licença).
+As pontes geradas pelo `sync-agents.mjs` são ignoradas pelo Git; rode-o novamente após editar `AGENTS.md`. `node career-tools/sync-agents.mjs --check` apenas verifica as pontes sem sobrescrever arquivos (usado pelo CI). O `setup.mjs` coleta telefone e e-mail com entrada oculta somente em terminal interativo (sem TTY, a coleta é ignorada) e grava `config.local.json` e `career-data/contato.local.json`, ambos fora do Git. As demais suítes e o `leak-scan.mjs` estão em [Desenvolvimento, testes e licença](#desenvolvimento-testes-e-licença).
 
 O projeto não faz scraping autenticado (login, cookies ou contorno de anti-bot). Coletores externos opcionais, como `Reach`, ficam fora do repositório e entram apenas via `--input`; o contrato está em [`docs/FASE3-PESQUISA-VAGAS.md`](docs/FASE3-PESQUISA-VAGAS.md).
 
@@ -116,7 +115,7 @@ node career-tools/test_job_history.mjs
 node career-tools/leak-scan.mjs --json
 ```
 
-O CI executa as 10 suítes em Ubuntu e Windows (incluindo `test_job_search.mjs` com 49 testes e `test_job_history.mjs` com 12 testes). Avisos do `leak-scan.mjs` exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução. `AGENTS.md` é a fonte única de instruções dos agentes; `sync-agents.mjs` gera as pontes, e o OpenCode expõe uma única skill chamada `anbu-ops`.
+O CI executa as 10 suítes em Ubuntu e Windows (incluindo `test_job_search.mjs` com 49 testes e `test_job_history.mjs` com 12 testes). O teste `unreadable-file` (`chmod 000`) roda no CI Ubuntu e é pulado em Windows/root. Avisos do `leak-scan.mjs` exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução. `AGENTS.md` é a fonte única de instruções dos agentes; `sync-agents.mjs` gera as pontes, e o OpenCode expõe uma única skill chamada `anbu-ops`.
 
 Estrutura: `career-tools/` (scripts, validações e testes), `skills/` (fluxos internos de apoio), `.opencode/` (skill do OpenCode), `examples/` (fixtures sintéticos usados pelos testes), `third_party/` (núcleo mínimo de referência com 90 arquivos rastreados e licenças preservadas) e `AGENTS.md` (fonte única para agentes). Em `docs/`: [SEGURANCA.md](docs/SEGURANCA.md), [SECURITY.md](docs/SECURITY.md), [FASE3-PESQUISA-VAGAS.md](docs/FASE3-PESQUISA-VAGAS.md), [PDF-FASE5.md](docs/PDF-FASE5.md), [opencode-permissions.md](docs/opencode-permissions.md) e [referencias/career-ops-pdf.md](docs/referencias/career-ops-pdf.md).
 
