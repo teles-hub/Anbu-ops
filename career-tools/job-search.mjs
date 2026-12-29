@@ -15,6 +15,7 @@ import {
   sortPostings, validateMapping,
 } from './job-search-parse.mjs';
 import { NetError, fetchPublicResource, validateUrlSyntax } from './job-search-net.mjs';
+import { isPostingSeen, loadActiveHistory, recordPostingsSeen } from './job-history.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
@@ -46,6 +47,9 @@ Busca:
   --max-requests <n>     m\u00e1ximo de requisi\u00e7\u00f5es de rede (padr\u00e3o: 10, m\u00e1x: 30)
   --allow-network        habilita fontes remotas https (padr\u00e3o: somente locais)
   --dry-run              valida manifesto e gate de privacidade sem rede nem escrita
+Hist\u00f3rico:
+  --history <arquivo>    JSONL local de hist\u00f3rico (ignora vistas nos \u00faltimos 60 dias)
+  --record-seen          grava aprovadas como vista; exige --history e n\u00e3o roda em --dry-run
 Sa\u00edda:
   --out <caminho>        grava o JSON em pasta ignorada pelo Git ou tempor\u00e1ria
   --json                 imprime somente JSON determin\u00edstico em stdout
@@ -53,7 +57,7 @@ Sa\u00edda:
 
 const SOURCE_TYPES = new Set(['local-file', 'rss', 'atom', 'json-feed', 'json-api']);
 const LOCAL_FORMATS = new Set(['auto', 'json', 'jsonl', 'rss', 'atom', 'xml', 'html']);
-const COMMON_SOURCE_KEYS = new Set(['name', 'type', 'format', 'path', 'url', 'mapping', 'params']);
+const COMMON_SOURCE_KEYS = new Set(['name', 'type', 'format', 'path', 'url', 'mapping', 'params', 'enabled']);
 const NETWORK_TYPES = new Set(['rss', 'atom', 'json-feed', 'json-api']);
 const PROTECTED_NAMES = new Set(['claude.md', 'conventions.md', 'opencode.json', 'gemini.md', '.clinerules']);
 const FORBIDDEN_OUT_NAMES = new Set(['contato.local.json', 'config.local.json']);
@@ -62,16 +66,17 @@ export function parseArgs(argv) {
   const args = {
     input: undefined, sources: undefined, query: undefined, city: undefined, state: undefined,
     modality: 'qualquer', limit: 20, maxRequests: 10, out: undefined,
+    history: undefined, recordSeen: false,
     dryRun: false, json: false, allowNetwork: false, useConfig: false, help: false,
   };
   const valueFlags = new Map([
     ['--input', 'input'], ['--sources', 'sources'], ['--query', 'query'], ['--city', 'city'],
     ['--state', 'state'], ['--modality', 'modality'], ['--limit', 'limit'],
-    ['--max-requests', 'maxRequests'], ['--out', 'out'],
+    ['--max-requests', 'maxRequests'], ['--out', 'out'], ['--history', 'history'],
   ]);
   const boolFlags = new Map([
     ['--dry-run', 'dryRun'], ['--json', 'json'], ['--allow-network', 'allowNetwork'],
-    ['--use-config', 'useConfig'], ['--help', 'help'], ['-h', 'help'],
+    ['--record-seen', 'recordSeen'], ['--use-config', 'useConfig'], ['--help', 'help'], ['-h', 'help'],
   ]);
   for (let i = 0; i < argv.length; i++) {
     let token = argv[i];
@@ -111,13 +116,14 @@ export function parseArgs(argv) {
   args.maxRequests = parseBoundedInt(args.maxRequests, '--max-requests', 1, 30, 10);
   args.modality = String(args.modality ?? 'qualquer').toLowerCase();
   if (!MODALITY_FILTERS.includes(args.modality)) throw new UsageError(`--modality inv\u00e1lida: use ${MODALITY_FILTERS.join('|')}`);
-  for (const key of ['input', 'sources', 'query', 'city', 'state', 'out']) {
+  for (const key of ['input', 'sources', 'query', 'city', 'state', 'out', 'history']) {
     if (args[key] !== undefined) {
       if (typeof args[key] !== 'string' || args[key].trim() === '') throw new UsageError(`--${key} n\u00e3o pode ser vazio`);
       args[key] = args[key].trim();
     }
   }
   if (!args.input && !args.sources) throw new UsageError('informe --input ou --sources');
+  if (args.recordSeen && !args.history) throw new UsageError('--record-seen exige --history');
   return args;
 }
 
@@ -172,6 +178,8 @@ export function validateSourceManifest(manifest, manifestDir) {
     for (const key of Object.keys(raw)) {
       if (!COMMON_SOURCE_KEYS.has(key)) throw new Error(`sources[${i}]: chave n\u00e3o permitida: ${key}`);
     }
+    if (raw.enabled !== undefined && typeof raw.enabled !== 'boolean') throw new Error(`sources[${i}]: enabled deve ser booleano`);
+    const enabled = raw.enabled !== false;
     const type = String(raw.type ?? '').toLowerCase();
     if (!SOURCE_TYPES.has(type)) throw new Error(`sources[${i}]: type inv\u00e1lido (use ${[...SOURCE_TYPES].join(', ')})`);
     const name = raw.name === undefined ? `source-${i + 1}` : sanitizeText(raw.name, LIMITS.source);
@@ -186,7 +194,7 @@ export function validateSourceManifest(manifest, manifestDir) {
       if (!existsSync(fullPath)) throw new Error(`sources[${i}]: arquivo local n\u00e3o encontrado`);
       const mapping = validateMapping(raw.mapping);
       if (mapping && !['json', 'jsonl', 'auto'].includes(format)) throw new Error(`sources[${i}]: mapping s\u00f3 vale para JSON/JSONL`);
-      sources.push({ name, type, path: fullPath, format, mapping });
+      sources.push({ name, type, path: fullPath, format, mapping, enabled });
     } else {
       if (raw.path !== undefined) throw new Error(`sources[${i}]: fonte remota n\u00e3o aceita path`);
       if (typeof raw.url !== 'string' || raw.url.trim() === '') throw new Error(`sources[${i}]: fonte remota exige url`);
@@ -195,7 +203,7 @@ export function validateSourceManifest(manifest, manifestDir) {
       try { u = validateUrlSyntax(raw.url); } catch (err) { throw new Error(`sources[${i}]: ${err.message}`); }
       const mapping = validateMapping(raw.mapping);
       const params = validateParamMap(raw.params);
-      sources.push({ name, type, url: u.toString(), mapping, params });
+      sources.push({ name, type, url: u.toString(), mapping, params, enabled });
     }
   }
   return sources;
@@ -356,6 +364,8 @@ function validateRunOptions(options) {
   const maxRequests = options.maxRequests ?? 10;
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new UsageError('--limit deve ser inteiro entre 1 e 100');
   if (!Number.isInteger(maxRequests) || maxRequests < 1 || maxRequests > 30) throw new UsageError('--max-requests deve ser inteiro entre 1 e 30');
+  if (options.history !== undefined && (typeof options.history !== 'string' || options.history.trim() === '')) throw new UsageError('--history n\u00e3o pode ser vazio');
+  if (options.recordSeen && options.history === undefined) throw new UsageError('--record-seen exige --history');
   if (!options.input && !options.sources) throw new UsageError('informe --input ou --sources');
   return { modality, limit, maxRequests };
 }
@@ -373,6 +383,8 @@ export async function runJobSearch(options = {}) {
     state: typeof options.state === 'string' ? options.state.trim() : '',
     modality, limit, maxRequests,
     out: options.out,
+    history: typeof options.history === 'string' ? options.history.trim() : options.history,
+    recordSeen: Boolean(options.recordSeen),
     dryRun: Boolean(options.dryRun), json: Boolean(options.json),
     allowNetwork: Boolean(options.allowNetwork), useConfig: Boolean(options.useConfig),
   };
@@ -405,9 +417,14 @@ export async function runJobSearch(options = {}) {
 
   if (args.out !== undefined) validateOutPath(args.out, { repoRoot, cwd });
 
+  let historyEntries = [];
+  if (args.history !== undefined) {
+    historyEntries = loadActiveHistory(args.history, { repoRoot, cwd, now: generatedAt });
+  }
+
   const planned = [
     ...(inputPath ? [{ name: 'input', type: 'local-file', enabled: true }] : []),
-    ...manifestSources.map((s) => ({ name: s.name, type: s.type, enabled: s.type === 'local-file' || args.allowNetwork })),
+    ...manifestSources.map((s) => ({ name: s.name, type: s.type, enabled: s.enabled && (s.type === 'local-file' || args.allowNetwork) })),
   ];
   if (args.dryRun) {
     return {
@@ -440,6 +457,7 @@ export async function runJobSearch(options = {}) {
   for (const source of allSources) {
     let raws;
     try {
+      if (source.enabled === false) { skipped.push({ source: source.name, reason: 'disabled' }); continue; }
       if (source.type === 'local-file') {
         const text = readTextFile(source.path);
         raws = parseLocalText(text, { format: source.format ?? 'auto', filePath: source.path, mapping: source.mapping ?? null });
@@ -467,9 +485,15 @@ export async function runJobSearch(options = {}) {
   }
 
   const merged = dedupePostings(rawPool);
-  const selected = sortPostings(filterPostings(merged, { city: args.city, state: args.state, modality: args.modality })).slice(0, args.limit);
+  const filtered = sortPostings(filterPostings(merged, { city: args.city, state: args.state, modality: args.modality }));
+  const unseen = args.history !== undefined ? filtered.filter((p) => !isPostingSeen(p, historyEntries)) : filtered;
+  const skippedSeen = filtered.length - unseen.length;
+  const selected = unseen.slice(0, args.limit);
   const approved = selected.filter((p) => p.status !== 'flagged');
   const flagged = selected.filter((p) => p.status === 'flagged');
+  if (args.recordSeen && approved.length > 0) {
+    recordPostingsSeen(approved, args.history, { repoRoot, cwd, now: generatedAt });
+  }
   return {
     schema: 'anbu.job-search.v1',
     mode: 'search',
@@ -481,6 +505,7 @@ export async function runJobSearch(options = {}) {
       flagged: flagged.length,
       blocked: blocked.length,
       skipped: skipped.length,
+      skippedSeen,
       duplicatesMerged: merged.reduce((sum, p) => sum + (p.duplicatesMerged || 0), 0),
       networkRequests: requests,
     },
@@ -513,7 +538,7 @@ function formatDryRun(result) {
 function formatSummary(result) {
   const s = result.summary;
   const lines = [
-    `vagas=${s.total} aprovadas=${s.approved} sinalizadas=${s.flagged} bloqueadas=${s.blocked} ignoradas=${s.skipped} duplicadas=${s.duplicatesMerged} rede=${s.networkRequests}`,
+    `vagas=${s.total} aprovadas=${s.approved} sinalizadas=${s.flagged} bloqueadas=${s.blocked} ignoradas=${s.skipped} duplicadas=${s.duplicatesMerged} rede=${s.networkRequests}${s.skippedSeen ? ` historico=${s.skippedSeen}` : ''}`,
   ];
   for (const p of result.approved) lines.push(formatPostingLine('approved', p));
   for (const p of result.flagged) lines.push(formatPostingLine('flagged', p));
@@ -535,7 +560,8 @@ export async function main(argv = process.argv.slice(2)) {
     return 0;
   }
   try {
-    const result = await runJobSearch(args);
+    // CLI defers --record-seen until after --out succeeds so exit != 0 never records.
+    const result = await runJobSearch({ ...args, recordSeen: false });
     if (args.dryRun) {
       process.stdout.write((args.json ? JSON.stringify(result, null, 2) : formatDryRun(result)) + '\n');
       return 0;
@@ -543,6 +569,9 @@ export async function main(argv = process.argv.slice(2)) {
     if (args.out) {
       const outPath = validateOutPath(args.out);
       writeFileSync(outPath, JSON.stringify(result, null, 2) + '\n', 'utf8');
+    }
+    if (args.recordSeen && result.approved.length > 0) {
+      recordPostingsSeen(result.approved, args.history, { now: result.generatedAt });
     }
     process.stdout.write((args.json ? JSON.stringify(result, null, 2) : formatSummary(result)) + '\n');
     return 0;

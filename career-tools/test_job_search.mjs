@@ -20,6 +20,7 @@ import {
 import {
   UsageError, loadSourcesManifest, loadTargetConfig, parseArgs, runJobSearch, validateOutPath,
 } from './job-search.mjs';
+import { readHistory, recordHistoryEntry } from './job-history.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(here, '..');
@@ -1037,6 +1038,162 @@ try {
       }
     }
   });
+  await test('normalizePosting marks hidden_blocks as flagged guard integrity', async () => {
+    const posting = normalizePosting({
+      title: 'Vaga', company: 'Acme', description: 'texto', url: 'https://jobs.example.test/vaga/hidden',
+    }, {
+      source: 'test',
+      guardFn: (text) => ({
+        clean: text,
+        findings: { integrity: 'clean', verdict: 'clean', hidden_blocks: ['bloco'] },
+      }),
+    });
+    assert.equal(posting.status, 'flagged');
+    assert.equal(posting.guard.integrity, 'flagged');
+  });
+
+  await test('source manifest supports inert enabled:false and rejects non-boolean enabled', async () => {
+    const disabled = writeTmp('disabled-source.json', JSON.stringify({
+      sources: [{ name: 'inerte', type: 'rss', url: 'https://example.invalid/feed.xml', enabled: false }],
+    }));
+    const loaded = loadSourcesManifest(disabled);
+    assert.equal(loaded[0].enabled, false);
+    const dry = await runJobSearch({ sources: disabled, allowNetwork: true, dryRun: true, cwd: tmpRoot, now: fixedNow });
+    assert.equal(dry.wouldFetch, 0);
+    assert.equal(dry.sources[0].enabled, false);
+    const r = await runJobSearch({ sources: disabled, allowNetwork: true, cwd: tmpRoot, now: fixedNow });
+    assert.equal(r.summary.total, 0);
+    assert.deepEqual(r.skipped, [{ source: 'inerte', reason: 'disabled' }]);
+
+    const bad = writeTmp('bad-enabled-source.json', JSON.stringify({
+      sources: [{ name: 'x', type: 'rss', url: 'https://example.invalid/feed.xml', enabled: 'no' }],
+    }));
+    assert.throws(() => loadSourcesManifest(bad), /enabled deve ser booleano/);
+  });
+
+  await test('--history skips active seen postings, reports skippedSeen and leaves missing file absent', async () => {
+    const local = writeTmp('local.json', JSON.stringify([jobA, jobB, jobFlagged]));
+    const hist = join(tmpRoot, 'history-seen.jsonl');
+    recordHistoryEntry({
+      id: 'seed-a', url: 'https://jobs.example.test/vaga/1?utm_source=x',
+      company: 'Acme', title: 'Backend Node.js', status: 'vista',
+    }, hist, { now: fixedNow });
+
+    const r = await runJobSearch({ input: local, history: hist, cwd: tmpRoot, now: fixedNow });
+    assert.equal(r.summary.skippedSeen, 1);
+    assert.equal(r.summary.total, 2);
+    assert.equal(r.summary.approved, 1);
+    assert.equal(r.summary.flagged, 1);
+    assert.ok(!r.approved.some((p) => p.title === 'Backend Node.js'));
+
+    const missing = join(tmpRoot, 'history-missing.jsonl');
+    const rMissing = await runJobSearch({ input: local, history: missing, cwd: tmpRoot, now: fixedNow });
+    assert.equal(rMissing.summary.skippedSeen, 0);
+    assert.equal(rMissing.summary.total, 3);
+    assert.equal(existsSync(missing), false);
+
+    const rNoHistory = await runJobSearch({ input: local, cwd: tmpRoot, now: fixedNow });
+    assert.equal(rNoHistory.summary.skippedSeen, 0);
+
+    const histLive = join(tmpRoot, 'history-cli-live.jsonl');
+    recordHistoryEntry({
+      id: 'seed-live', url: 'https://jobs.example.test/vaga/1?utm_source=x',
+      company: 'Acme', title: 'Backend Node.js', status: 'vista',
+    }, histLive);
+    const cli = runCli(['--input', local, '--history', histLive, '--json']);
+    assert.equal(cli.status, 0, cli.stderr);
+    const cliJson = JSON.parse(cli.stdout);
+    assert.equal(cliJson.summary.skippedSeen, 1);
+    assert.equal(cliJson.summary.total, 2);
+  });
+
+  await test('--history rejects private/tracked/not-ignored paths and --record-seen requires --history', async () => {
+    const local = writeTmp('local.json', JSON.stringify([jobA, jobB, jobFlagged]));
+    await assert.rejects(
+      () => runJobSearch({ input: local, history: 'contato.local.json', cwd: tmpRoot, now: fixedNow }),
+      (e) => e && e.code === 'HISTORY_PRIVATE_PATH',
+    );
+    await assert.rejects(
+      () => runJobSearch({ input: local, history: join(REPO_ROOT, 'README.md'), cwd: tmpRoot, now: fixedNow }),
+      (e) => e && e.code === 'HISTORY_TRACKED',
+    );
+    const notIgnored = join(REPO_ROOT, 'career-tools', 'nao-ignorado-history.jsonl');
+    await assert.rejects(
+      () => runJobSearch({ input: local, history: notIgnored, cwd: tmpRoot, now: fixedNow }),
+      (e) => e && e.code === 'HISTORY_NOT_IGNORED',
+    );
+    assert.equal(existsSync(notIgnored), false);
+
+    let r = runCli(['--input', local, '--history', 'README.md', '--json']);
+    assert.equal(r.status, 2);
+    assert.equal(r.stdout, '');
+    assert.ok(r.stderr.length > 0);
+
+    assert.throws(() => parseArgs(['--input', local, '--record-seen']), /record-seen exige --history/);
+    r = runCli(['--input', local, '--record-seen', '--json']);
+    assert.equal(r.status, 2);
+    assert.equal(r.stdout, '');
+    assert.ok(r.stderr.includes('--record-seen exige --history'), r.stderr);
+  });
+
+  await test('--record-seen records only approved as vista, never inscrita, dry-run or failed run', async () => {
+    const local = writeTmp('local.json', JSON.stringify([jobA, jobB, jobFlagged]));
+
+    const hist = join(tmpRoot, 'history-record.jsonl');
+    const r = await runJobSearch({ input: local, history: hist, recordSeen: true, cwd: tmpRoot, now: fixedNow });
+    assert.equal(r.approved.length, 2);
+    assert.equal(existsSync(hist), true);
+    const entries = readHistory(hist).entries;
+    assert.equal(entries.length, 2);
+    assert.ok(entries.every((e) => e.status === 'vista'));
+    assert.ok(entries.every((e) => !('descriptionText' in e)));
+    assert.ok(!entries.some((e) => e.title === jobFlagged.title));
+
+    const histInscrita = join(tmpRoot, 'history-inscrita.jsonl');
+    recordHistoryEntry({
+      url: 'https://jobs.example.test/vaga/1', company: 'Acme', title: 'Backend Node.js', status: 'inscrita',
+    }, histInscrita, { now: fixedNow });
+    await runJobSearch({ input: local, history: histInscrita, recordSeen: true, cwd: tmpRoot, now: fixedNow });
+    const mixed = readHistory(histInscrita).entries;
+    const a = mixed.find((e) => e.canonicalUrl === 'https://jobs.example.test/vaga/1');
+    const b = mixed.find((e) => e.title === 'Analista de Dados');
+    assert.equal(a.status, 'inscrita');
+    assert.equal(b.status, 'vista');
+    assert.ok(mixed.every((e) => e.status !== 'inscrita' || e.canonicalUrl === a.canonicalUrl));
+
+    const histDry = join(tmpRoot, 'history-dry.jsonl');
+    await runJobSearch({ input: local, history: histDry, recordSeen: true, dryRun: true, cwd: tmpRoot, now: fixedNow });
+    assert.equal(existsSync(histDry), false);
+
+    const histFail = join(tmpRoot, 'history-fail.jsonl');
+    const fail = runCli(['--input', local, '--history', histFail, '--record-seen', '--json', '--out', 'README.md']);
+    assert.equal(fail.status, 2);
+    assert.equal(fail.stdout, '');
+    assert.equal(existsSync(histFail), false);
+
+    const histCli = join(tmpRoot, 'history-cli.jsonl');
+    let cli = runCli(['--input', local, '--history', histCli, '--record-seen', '--json']);
+    assert.equal(cli.status, 0, cli.stderr);
+    let parsed = JSON.parse(cli.stdout);
+    assert.equal(parsed.summary.skippedSeen, 0);
+    assert.equal(parsed.summary.approved, 2);
+    const recorded = readHistory(histCli).entries;
+    assert.equal(recorded.length, 2);
+    assert.ok(recorded.every((e) => e.status === 'vista'));
+
+    cli = runCli(['--input', local, '--history', histCli, '--record-seen', '--json']);
+    assert.equal(cli.status, 0, cli.stderr);
+    parsed = JSON.parse(cli.stdout);
+    assert.equal(parsed.summary.skippedSeen, 2);
+    assert.equal(parsed.summary.approved, 0);
+    assert.equal(parsed.summary.flagged, 1);
+
+    const help = runCli(['--help']);
+    assert.equal(help.status, 0);
+    assert.ok(help.stdout.includes('--history'));
+    assert.ok(help.stdout.includes('--record-seen'));
+  });
+
   assert.equal(loadSourcesManifest.length, 1);
   console.log(`test_job_search: ${passed} testes ok`);
 } finally {

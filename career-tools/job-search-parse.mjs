@@ -700,7 +700,7 @@ export function normalizePosting(raw, context = {}) {
   const hiddenAlert = descGuard.findings.hidden_blocks.length > 0 || metaGuard.findings.hidden_blocks.length > 0;
   const flagged = descFlagged || metaFlagged || hiddenAlert;
   const guard = {
-    integrity: descFlagged || metaFlagged ? 'flagged' : 'clean',
+    integrity: flagged ? 'flagged' : 'clean',
     verdict: descFlagged ? descGuard.findings.verdict : (metaFlagged ? metaGuard.findings.verdict : descGuard.findings.verdict),
     description: descGuard.findings,
     metadata: metaGuard.findings,
