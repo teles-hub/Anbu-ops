@@ -25,6 +25,9 @@ não skills independentes do OpenCode:
   (`Vale aplicar / Risco / Pular`). Se o site bloquear leitura automática, pedir o texto da vaga.
 - **`skills/linkedin-fluxo.md`** — auditoria/melhoria de perfil sem inventar fatos, posts e
   comentários; textos passam pelo humanizador `li-human` / `slop.json` antes de serem entregues.
+- **Posts do LinkedIn** — leia `templates/linkedin-playbook.md` antes de escrever e valide o texto
+  com `skills/li-human/detect.py`. Entregue sempre o pacote completo: texto + hashtags + 1–3 ideias
+  visuais (na ordem) + rascunho HTML local quando solicitado (`career-tools/linkedin-draft.mjs`).
 - **`skills/banca-8-avaliadores.md`** — avaliação rigorosa em oito perspectivas, diagnóstico,
   reestruturação sustentada por fatos e preparação para entrevista. O fluxo de currículo deve
   respeitar as regras de privacidade e o pipeline definido neste arquivo.

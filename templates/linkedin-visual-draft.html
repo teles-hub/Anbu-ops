@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- Template base do rascunho visual de post. Preenchido por career-tools/linkedin-draft.mjs.
+     Zero dependências externas: CSS inline, fontes do sistema, nenhum recurso remoto. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}} — rascunho ilustrativo</title>
+<style>
+  :root {
+    --bg: #f5f5f4; --card: #ffffff; --ink: #18181b; --muted: #52525b;
+    --line: #e4e4e7; --accent: #2563eb; --warn-bg: #fef3c7; --warn-ink: #78350f; --warn-line: #f59e0b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 880px; margin: 0 auto; padding: 24px 16px 40px; }
+  .aviso { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid var(--warn-line); border-radius: 8px; padding: 10px 14px; font-size: 14px; font-weight: 600; margin: 0 0 24px; }
+  header h1 { font-size: 30px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -0.02em; }
+  .subtitulo { color: var(--muted); font-size: 17px; margin: 0 0 24px; }
+  .subtitulo:empty { display: none; }
+  .cards { display: grid; gap: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .card-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: #fafafa; }
+  .slot { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 999px; background: var(--accent); color: #ffffff; font-size: 12px; font-weight: 700; }
+  .card-label { font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .card pre { margin: 0; padding: 14px; overflow-x: auto; font: 13px/1.55 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; white-space: pre; tab-size: 2; }
+  .card-flow ol { margin: 0; padding: 14px 14px 14px 38px; }
+  .card-flow li { margin: 6px 0; }
+  footer { color: var(--muted); font-size: 12px; margin-top: 24px; }
+  @media print { body { background: #ffffff; } }
+</style>
+</head>
+<body>
+<main>
+  <p class="aviso">RASCUNHO ILUSTRATIVO — prefira print real quando possível. Confira PII antes de postar (nomes, e-mails, telefones, caminhos com usuário, dados de clientes).</p>
+  <header>
+    <h1>{{TITLE}}</h1>
+    <p class="subtitulo">{{SUBTITLE}}</p>
+  </header>
+  <section class="cards" aria-label="Cards do post">
+{{CARDS}}
+  </section>
+  <footer>Gerado localmente em {{GENERATED_AT}} pelo linkedin-draft.mjs — HTML de rascunho, não é captura real.</footer>
+</main>
+</body>
+</html>

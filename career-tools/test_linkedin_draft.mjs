@@ -1,0 +1,87 @@
+#!/usr/bin/env node
+// Testes do gerador de rascunho visual do LinkedIn (fixtures sintéticas em %TEMP%).
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const script = join(here, 'linkedin-draft.mjs');
+const dir = mkdtempSync(join(tmpdir(), 'anbu-linkedin-draft-'));
+const run = (args) => spawnSync(process.execPath, [script, ...args], { encoding: 'utf8', cwd: dir });
+const writeJson = (name, value) => {
+  const target = join(dir, name);
+  writeFileSync(target, JSON.stringify(value), 'utf8');
+  return target;
+};
+
+try {
+  // 1. Caminho feliz: 3 cards, saída padrão em output/, LF, escape HTML e aviso de rascunho.
+  const clean = {
+    title: 'Anbu-ops v0.2.1',
+    subtitle: 'Menos passos, menos tokens',
+    cards: [
+      { kind: 'code', content: 'const x = "<ok> & pronto";\r\nconsole.log(x);' },
+      { kind: 'tree', content: 'career-tools/\n  linkedin-draft.mjs\n  test_linkedin_draft.mjs' },
+      { kind: 'flow', content: 'Escrever rascunho\nRodar detect.py\nRevisar antes de postar' },
+    ],
+  };
+  const cleanPath = writeJson('clean.json', clean);
+  let result = run(['--input', cleanPath]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const outPath = join(dir, 'output', 'linkedin-rascunho.html');
+  assert.ok(existsSync(outPath), 'saída padrão deve ser output/linkedin-rascunho.html');
+  const bytes = readFileSync(outPath);
+  assert.ok(!bytes.includes(0x0d), 'HTML deve ser gravado em LF, sem CRLF');
+  assert.notEqual(bytes[0], 0xef, 'HTML não deve ter BOM');
+  const html = bytes.toString('utf8');
+  assert.ok(html.includes('RASCUNHO ILUSTRATIVO'), 'aviso de rascunho ausente');
+  assert.ok(html.includes('prefira print real'), 'lembrete de print real ausente');
+  assert.ok(html.includes('Anbu-ops v0.2.1'));
+  assert.ok(html.includes('&lt;ok&gt; &amp; pronto'), 'código deve ser escapado');
+  assert.equal((html.match(/class="slot"/g) || []).length, 3);
+  assert.ok(html.includes('<li>Rodar detect.py</li>'));
+  assert.ok(!html.includes('{{'), 'placeholder não substituído');
+  assert.ok(!/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i.test(html), 'saída limpa não deve conter e-mail');
+  assert.ok(result.stdout.includes('Rascunho ilustrativo gravado em output/linkedin-rascunho.html'));
+
+  // 2. PII sintética bloqueia a geração, não cria arquivo e não ecoa o valor.
+  const at = String.fromCharCode(64);
+  const cases = [
+    { label: 'e-mail', value: ['pessoa', 'empresa.com'].join(at), card: { kind: 'code', content: ['pessoa', 'empresa.com'].join(at) } },
+    { label: 'telefone', value: ['11', '99999', '8888'].join(' '), card: { kind: 'flow', content: ['Ligar', '11', '99999', '8888'].join(' ') } },
+    { label: 'CPF', value: ['123', '456', '789-09'].join('.'), card: { kind: 'tree', content: ['123', '456', '789-09'].join('.') } },
+    { label: 'caminho com usuário', value: ['C:', 'Users', 'fulano'].join('\\'), card: { kind: 'code', content: ['C:', 'Users', 'fulano'].join('\\') + '\\projeto' } },
+  ];
+  for (const item of cases) {
+    const input = writeJson('pii.json', { title: 'Teste', cards: [item.card] });
+    const out = join(dir, 'pii-out.html');
+    result = run(['--input', input, '-o', out]);
+    assert.equal(result.status, 2, `${item.label}: esperado exit 2`);
+    assert.ok(!existsSync(out), `${item.label}: arquivo não deve ser criado`);
+    const output = result.stdout + result.stderr;
+    assert.ok(output.includes(item.label), `${item.label}: erro deve citar o tipo`);
+    assert.ok(!output.includes(item.value), `${item.label}: valor não pode ser ecoado`);
+  }
+
+  // 3. Validação de entrada e argumentos.
+  const zero = writeJson('zero.json', { cards: [] });
+  assert.equal(run(['--input', zero]).status, 2);
+  const four = writeJson('four.json', { cards: Array.from({ length: 4 }, () => ({ kind: 'flow', content: 'passo' })) });
+  assert.equal(run(['--input', four]).status, 2);
+  const badKind = writeJson('bad-kind.json', { cards: [{ kind: 'grafico', content: 'x' }] });
+  result = run(['--input', badKind]);
+  assert.equal(result.status, 2);
+  assert.ok(result.stderr.includes('kind inválido'));
+  assert.equal(run([]).status, 2);
+  assert.equal(run(['--input', join(dir, 'nao-existe.json')]).status, 2);
+  result = run(['--help']);
+  assert.equal(result.status, 0);
+  assert.ok(result.stdout.includes('--input'));
+
+  console.log('test_linkedin_draft: ok');
+} finally {
+  rmSync(dir, { recursive: true, force: true });
+}
