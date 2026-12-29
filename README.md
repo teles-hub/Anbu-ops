@@ -23,24 +23,36 @@ Kit local-first para apoiar candidaturas em tecnologia: verificação de vagas, 
 
 ## Como funciona
 
-O fluxo abaixo representa a sequência documentada, da pesquisa ou importação da vaga à preparação do currículo. O matching e a redação são realizados pelo agente; os scripts fornecem guardas e verificações locais.
+Da entrada de uma vaga pública até o currículo final em Markdown — sem scraping autenticado e sem candidatura automática. Cada parte tem um papel claro:
+
+* **Scripts locais:** protegem a entrada (gate de privacidade, sanitização e `posting-guard`), evitam vagas repetidas no histórico, classificam o trajeto, validam fatos, inserem seus contatos só na renderização local e varrem vazamentos.
+* **Você (checkpoint):** revisa link, resumo, trajeto e lacunas antes de qualquer currículo ser gerado — e confirma manualmente quando se candidatar.
+* **Agente:** executa o matching e escreve o rascunho apenas após a sua aprovação.
+
+**1. Entrada e triagem**
 
 ```mermaid
-flowchart TD
-    A["Entrada/fontes: JSON, JSONL, RSS 2.0, Atom 1.0 ou HTML salvo (job-search.mjs)"] --> P["Sanitização, gate de privacidade + posting-guard.mjs (job-search-parse.mjs)"]
-    P --> S["Deduplicação e filtros (cidade, estado, modalidade)"]
-    S --> J["Filtro --history / isPostingSeen (job-history.mjs)"]
-    J --> L["--limit"]
-    L --> O["Saída: approved/flagged e --out"]
-    O --> R["--record-seen (job-history.mjs, apenas aprovadas como vista)"]
-    O -->|Flagged| H[Revisão humana]
-    O -->|Approved| C[Matching e rascunho pelo agente]
-    C --> D[Humanizador local]
-    D --> E[Fact Checker]
-    E -->|Fatos válidos| F[Renderização local]
-    E -->|Falha| C
-    F --> G[Markdown final com contato local]
+flowchart LR
+    A["Entrada / fontes +<br/>gate de privacidade pré-fetch<br/>(job-search.mjs)"] --> P["Sanitização +<br/>posting-guard.mjs<br/>(job-search-parse.mjs)"]
+    P --> S["Dedupe, filtros,<br/>--history e --limit<br/>(job-history.mjs)"]
+    S --> O["Saída e --out<br/>(approved / flagged)"]
+    O -->|Flagged| H["Revisão humana"]
+    O -->|Approved| R["--record-seen<br/>(vista)"]
+    O -->|Approved| C["commute-class.mjs<br/>→ Checkpoint humano<br/>(segue na etapa 2)"]
 ```
+
+**2. Preparação do currículo (pós-aprovação)**
+
+```mermaid
+flowchart LR
+    M["Matching e rascunho<br/>(agente)"] --> H["Humanizador local<br/>(li-human)"]
+    H --> F["Fact Checker<br/>(check-facts-ptbr.mjs)"]
+    F -->|Falha| M
+    F -->|Fatos válidos| R["Renderização local<br/>(render-cv-local.mjs)"]
+    R --> L["leak-scan.mjs +<br/>Markdown final"]
+```
+
+Candidatura é sempre manual: só após sua confirmação a vaga muda para `inscrita` no `job-history.mjs`.
 
 ## Começo rápido
 

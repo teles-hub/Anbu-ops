@@ -23,24 +23,36 @@ A local-first career toolkit for technology job applications: job-posting checks
 
 ## Workflow
 
-The diagram represents the documented sequence from job search or import through résumé preparation. Matching and drafting are performed by the agent; local scripts provide guards and validation steps.
+From public job intake to final Markdown resume — no authenticated scraping and no auto-apply. Each layer has a clear role:
+
+* **Local scripts:** guard inputs (privacy gate, sanitization, and `posting-guard`), deduplicate job history, classify commute, check facts, inject contact details only during local rendering, and scan for leaks.
+* **You (checkpoint):** review link, summary, commute, and gaps before any resume is drafted — and confirm manually when you apply.
+* **Agent:** runs matching and writes the draft only after your approval.
+
+**1. Intake and triage**
 
 ```mermaid
-flowchart TD
-    A["Input/sources: JSON, JSONL, RSS 2.0, Atom 1.0 or saved HTML (job-search.mjs)"] --> P["Sanitization, privacy gate + posting-guard.mjs (job-search-parse.mjs)"]
-    P --> S["Deduplication and filters (city, state, modality)"]
-    S --> J["--history filter / isPostingSeen (job-history.mjs)"]
-    J --> L["--limit"]
-    L --> O["Output: approved/flagged and --out"]
-    O --> R["--record-seen (job-history.mjs, approved only as vista)"]
-    O -->|Flagged| H[Human review]
-    O -->|Approved| C[Agent matching and draft]
-    C --> D[Local humanizer]
-    D --> E[Fact Checker]
-    E -->|Valid facts| F[Local rendering]
-    E -->|Failed| C
-    F --> G[Final Markdown with local contact]
+flowchart LR
+    A["Input / sources +<br/>pre-fetch privacy gate<br/>(job-search.mjs)"] --> P["Sanitization +<br/>posting-guard.mjs<br/>(job-search-parse.mjs)"]
+    P --> S["Dedupe, filters,<br/>--history and --limit<br/>(job-history.mjs)"]
+    S --> O["Output and --out<br/>(approved / flagged)"]
+    O -->|Flagged| H["Human review"]
+    O -->|Approved| R["--record-seen<br/>(vista)"]
+    O -->|Approved| C["commute-class.mjs<br/>→ Human checkpoint<br/>(continues in step 2)"]
 ```
+
+**2. Resume preparation (post-approval)**
+
+```mermaid
+flowchart LR
+    M["Matching and draft<br/>(agent)"] --> H["Local humanizer<br/>(li-human)"]
+    H --> F["Fact Checker<br/>(check-facts-ptbr.mjs)"]
+    F -->|Failed| M
+    F -->|Valid facts| R["Local rendering<br/>(render-cv-local.mjs)"]
+    R --> L["leak-scan.mjs +<br/>final Markdown"]
+```
+
+Applying is always manual: only after your confirmation does the posting change to `inscrita` in `job-history.mjs`.
 
 ## Quick start
 
