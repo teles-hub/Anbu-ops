@@ -233,6 +233,56 @@ try {
   assert.ok(result.stdout.includes('[history-cpf]'));
   assertMasked(result, cpf);
 
+  // --history-range limita o rev-list ao intervalo informado.
+  const cpfRangeOld = makeCpf(['111', '222', '333'].join(''));
+  writeFileSync(join(root, 'range-old.txt'), 'CPF_OLD=' + cpfRangeOld + '\n', 'utf8');
+  runGit(['add', 'range-old.txt']);
+  execFileSync('git', ['-c', 'user.name=Anbu Test', '-c', 'user.email=anbu@example.invalid', 'commit', '-m', 'range old'], { cwd: root, stdio: 'ignore' });
+  const rangeBase = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const cpfRangeNew = makeCpf(['444', '555', '666'].join(''));
+  writeFileSync(join(root, 'range-new.txt'), 'CPF_NEW=' + cpfRangeNew + '\n', 'utf8');
+  runGit(['add', 'range-new.txt']);
+  execFileSync('git', ['-c', 'user.name=Anbu Test', '-c', 'user.email=anbu@example.invalid', 'commit', '-m', 'range new'], { cwd: root, stdio: 'ignore' });
+  writeFileSync(join(root, 'range-old.txt'), 'old sanitizado\n', 'utf8');
+  writeFileSync(join(root, 'range-new.txt'), 'new sanitizado\n', 'utf8');
+  result = run('--history-range', rangeBase + '..HEAD', '--json');
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  const rangeJson = JSON.parse(result.stdout);
+  assert.ok(rangeJson.findings.some((item) => item.path === 'range-new.txt' && item.id === 'history-cpf'), 'range novo ausente');
+  assert.ok(!rangeJson.findings.some((item) => item.path === 'range-old.txt'), 'commit fora do range foi escaneado');
+  assertMasked(result, cpfRangeOld);
+  assertMasked(result, cpfRangeNew);
+
+  // O histórico deduplica o mesmo achado exato entre commits.
+  const dedupeBase = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim();
+  const dedupeEmail = ['dedupe', '@', 'example.corp'].join('');
+  writeFileSync(join(root, 'dedupe.txt'), 'email=' + dedupeEmail + '\n', 'utf8');
+  runGit(['add', 'dedupe.txt']);
+  execFileSync('git', ['-c', 'user.name=Anbu Test', '-c', 'user.email=anbu@example.invalid', 'commit', '-m', 'dedupe 1'], { cwd: root, stdio: 'ignore' });
+  writeFileSync(join(root, 'dedupe.txt'), 'email=' + dedupeEmail + '\nsegunda linha\n', 'utf8');
+  runGit(['add', 'dedupe.txt']);
+  execFileSync('git', ['-c', 'user.name=Anbu Test', '-c', 'user.email=anbu@example.invalid', 'commit', '-m', 'dedupe 2'], { cwd: root, stdio: 'ignore' });
+  writeFileSync(join(root, 'dedupe.txt'), 'dedupe sanitizado\n', 'utf8');
+  result = run('--history-range', dedupeBase + '..HEAD', '--json');
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const dedupeJson = JSON.parse(result.stdout);
+  const dedupeFindings = dedupeJson.findings.filter((item) => item.path === 'dedupe.txt' && item.id === 'history-email');
+  assert.equal(dedupeFindings.length, 1, JSON.stringify(dedupeFindings));
+  assertMasked(result, dedupeEmail);
+
+  // O modo historico completo tambem deduplica.
+  result = run('--history', '--json');
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+  const fullHistoryJson = JSON.parse(result.stdout);
+  const fullDedupeFindings = fullHistoryJson.findings.filter((item) => item.path === 'dedupe.txt' && item.id === 'history-email');
+  assert.equal(fullDedupeFindings.length, 1, JSON.stringify(fullDedupeFindings));
+
+  // Range invalido vira erro de uso.
+  result = run('--history-range', '--all');
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+  result = run('--history-range=--all');
+  assert.equal(result.status, 2, result.stdout + result.stderr);
+
   // Argumentos inválidos e raiz inexistente falham com exit 2.
   result = spawnSync(process.execPath, [scanner, '--unknown'], { encoding: 'utf8' });
   assert.equal(result.status, 2);
