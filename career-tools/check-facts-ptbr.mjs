@@ -82,37 +82,45 @@ function decodeEntities(s) {
 
 export function extractText(doc, isHtml) {
   if (isHtml) {
+    const blockTag = /<\/?(?:address|article|aside|blockquote|br|dd|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul)\b[^>]*>/gi;
     let t = doc.replace(/<script\b[\s\S]*?<\/script>/gi, ' ').replace(/<style\b[\s\S]*?<\/style>/gi, ' ');
-    t = t.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' ');
-    return decodeEntities(t).replace(/\s+/g, ' ').trim();
+    t = t.replace(/<!--[\s\S]*?-->/g, ' ').replace(blockTag, '\n').replace(/<[^>]+>/g, ' ');
+    return decodeEntities(t)
+      .replace(/[^\S\n]+/g, ' ')
+      .replace(/ *\n */g, '\n')
+      .replace(/\n{2,}/g, '\n')
+      .trim();
   }
   return doc.replace(/```[\s\S]*?```/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
 export function extractClaims(text) {
-  let t = normalizeText(text);
-  // Contato (e-mail, URL, telefone) não é métrica: evita "0000 teste" de telefone+email.
-  t = t.replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g, ' ');
-  t = t.replace(/\bhttps?:\/\/\S+/g, ' ');
-  t = t.replace(/(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,3}\)?[\s.-]?)?\d{4,5}[\s-]?\d{4}\b/g, ' ');
   const claims = new Set();
   const add = (c) => claims.add(c);
+  // Limites de bloco HTML viram quebra de linha: métricas não atravessam blocos (ex.: "2028\nCertificações").
+  for (const line of String(text).split(/\r?\n/)) {
+    let t = normalizeText(line);
+    // Contato (e-mail, URL, telefone) não é métrica: evita "0000 teste" de telefone+email.
+    t = t.replace(/[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/g, ' ');
+    t = t.replace(/\bhttps?:\/\/\S+/g, ' ');
+    t = t.replace(/(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{2,3}\)?[\s.-]?)?\d{4,5}[\s-]?\d{4}\b/g, ' ');
 
-  for (const m of t.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*%/g)) add(`${m[1]}%`);
-  for (const m of t.matchAll(/\br\$\s*(\d[\d.,]*)/g)) {
-    const num = normalizeNumbers(m[1]).replace(/[.,]+$/, '');
-    if (num) add(`r$ ${num}`);
-  }
-  for (const m of t.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*x\b/g)) add(`${m[1]}x`);
-  for (const m of t.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*h\b/g)) add(`${m[1]}h`);
-  for (const m of t.matchAll(/\b(dezenas|dezena|centenas|centena|duzias|duzia)\s+de\s+([a-z]+)\b/g)) {
-    if (new RegExp(`^(?:${NOUN_RE})$`).test(m[2])) add(`${m[1]} de ${m[2]}`);
-  }
-  for (const m of t.matchAll(new RegExp(`(?<![\\d.,])(\\d+(?:[.,]\\d+)?)\\s+(?:de\\s+)?(${NOUN_RE})\\b`, 'g'))) {
-    add(`${m[1]} ${m[2]}`);
-  }
-  for (const m of t.matchAll(new RegExp(`\\b(${NUM_WORD_RE})\\s+(?:de\\s+)?(${NOUN_RE})\\b`, 'g'))) {
-    add(`${NUMBER_WORDS[m[1]]} ${m[2]}`);
+    for (const m of t.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*%/g)) add(`${m[1]}%`);
+    for (const m of t.matchAll(/\br\$\s*(\d[\d.,]*)/g)) {
+      const num = normalizeNumbers(m[1]).replace(/[.,]+$/, '');
+      if (num) add(`r$ ${num}`);
+    }
+    for (const m of t.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*x\b/g)) add(`${m[1]}x`);
+    for (const m of t.matchAll(/(?<![\d.,])(\d+(?:[.,]\d+)?)\s*h\b/g)) add(`${m[1]}h`);
+    for (const m of t.matchAll(/\b(dezenas|dezena|centenas|centena|duzias|duzia)\s+de\s+([a-z]+)\b/g)) {
+      if (new RegExp(`^(?:${NOUN_RE})$`).test(m[2])) add(`${m[1]} de ${m[2]}`);
+    }
+    for (const m of t.matchAll(new RegExp(`(?<![\\d.,])(\\d+(?:[.,]\\d+)?)\\s+(?:de\\s+)?(${NOUN_RE})\\b`, 'g'))) {
+      add(`${m[1]} ${m[2]}`);
+    }
+    for (const m of t.matchAll(new RegExp(`\\b(${NUM_WORD_RE})\\s+(?:de\\s+)?(${NOUN_RE})\\b`, 'g'))) {
+      add(`${NUMBER_WORDS[m[1]]} ${m[2]}`);
+    }
   }
   return [...claims];
 }

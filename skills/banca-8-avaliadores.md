@@ -1,7 +1,39 @@
 # Banca de 8 Avaliadores
 
 Protocolo de rigor máximo para currículo: a banca **tenta reprovar**, não elogiar. Siga as
-etapas em ordem; não pule a Etapa 0 nem o pipeline da Etapa 3.
+etapas em ordem; não pule a Etapa 0, a banca nem o HARD STOP antes de rodar `pdf-cv.mjs`.
+
+## Regra permanente de entrega única (`_v1`)
+
+- O primeiro PDF gerado em `output/` (`Curriculo_..._v1.pdf`) deve estar tecnicamente pronto
+  para envio. Não gerar `_v2`, `_v3` etc. por conta própria; nova versão só por pedido
+  explícito do usuário após revisão da `_v1`.
+- A banca avalia um rascunho **sem PII** em `output/_tmp/`, com telefone/e-mail como
+  `{{TELEFONE}}`/`{{EMAIL}}`; nunca crie `cv-*` prematuro em `output/`.
+- Ao final, registre o **scorecard compacto de 8 linhas**: uma por avaliador, com
+  `avaliador — nota/veredito — ação aplicada ou ok`.
+- **Ciclo de vida de `output/_tmp/`:** no início da execução, garantir que `output/_tmp/`
+  existe (não apagar automaticamente se houver depuração pendente de falha anterior);
+  gravar rascunhos sem PII, HTMLs/snapshots intermediários e saídas de validação da banca
+  exclusivamente em `output/_tmp/`; ao concluir com sucesso após gerar/validar o `_v1` em
+  `output/`, apagar apenas o conteúdo de `output/_tmp/` usando caminho literal relativo
+  (`output/_tmp`), nunca com curinga amplo (`*`) fora da pasta e nunca tocando em
+  `output/_backup/` ou nos PDFs finais.
+
+## HARD STOP — ordem obrigatória antes de rodar `pdf-cv.mjs`
+
+1. **Triar requisitos da vaga**: incluir só itens aderentes ao perfil; `front-end/UX-UI` é
+   condicional e só entra se a vaga pedir front-end/UX/UI. Nunca preencher espaço sobrando.
+2. **Rascunhar sem PII em `output/_tmp/`**: sem telefone, e-mail ou endereço; zero fato
+   novo. Nenhum arquivo `cv-*` deve ser criado em `output/` antes do passo 5.
+3. **Executar os 8 avaliadores** sobre o rascunho contra a vaga (Etapa 1). Corrigir defeitos
+   reais factíveis e reavaliar o critério afetado; máximo de 2 ciclos internos.
+4. **Validar o rascunho**: `check-facts-ptbr.mjs` (`exit 0`) e
+   `skills/li-human/detect.py <rascunho> --cv --json` (`PASS`). Falha = corrigir antes do PDF.
+5. **Compilar UMA vez**: `--version 1`, template `ats-1p`, `--layout auto`, 1 página,
+   `--verify-python --strict`; conferir `status=pass`, `pages=1`, `pageLimitExceeded=false`,
+   `contactInjected=true`, `headerFooterLeak=false`; imprimir o scorecard compacto dos 8 e,
+   após gerar/validar o `_v1`, apagar apenas o conteúdo de `output/_tmp/`.
 
 ## Privacidade e limites técnicos
 
@@ -14,12 +46,17 @@ etapas em ordem; não pule a Etapa 0 nem o pipeline da Etapa 3.
   acesso ao sistema de arquivos. A instrução de não ler arquivos privados é uma regra de
   comportamento, não uma barreira técnica. Use sandbox/permissões reais para negar acesso a
   `career-data/**`, `*.local.json`, `config.local.json` e ao diretório de saída.
-- O currículo usa `{{TELEFONE}}` e `{{EMAIL}}`. `render-cv-local.mjs` injeta os valores e grava
-  em arquivo local por padrão. Não use `--stdout` em fluxo de agente, não abra nem transmita o
-  documento final renderizado; ele é destinado ao usuário.
+- A avaliação é feita sobre rascunho em `output/_tmp/` sem telefone/e-mail; não peça, leia, exiba
+  nem transcreva contato real. O contato só é injetado pelo compilador local
+  `pdf-cv.mjs`/`render-cv-local.mjs` a partir de `career-data/contato.local.json` (ou
+  `CAREER_CONTACT_FILE`), após os gates, e nunca entra no JSON/logs.
+- O pipeline final entrega JSON sem contato + HTML/PDF local via `career-tools/pdf-cv.mjs`
+  (template `ats-1p`, 1 página). `render-cv-local.mjs`/`finalize-cv.mjs` seguem disponíveis
+  para uma entrega Markdown explicitamente pedida.
+- Não use `--stdout` em fluxo de agente, não abra nem transmita o documento final
+  renderizado; ele é destinado ao usuário.
 - Quando um modelo remoto é utilizado, conteúdo enviado em prompts/anexos pode ser processado
   pelo provedor correspondente. Não prometa processamento exclusivamente local.
-- O pipeline atual entrega Markdown. `pdf_engine` é metadado; não há compilador PDF integrado.
 - Nenhum dado pessoal real deve entrar no diff, stage ou commit.
 
 ## Etapa 0 — Verificação obrigatória (antes da banca)
@@ -40,7 +77,32 @@ Acione `skills/verificacao-vaga.md` **antes de qualquer avaliação**:
 
 ## Etapa 1 — Banca de 8 Avaliadores (rigor máximo: tentar REPROVAR)
 
-Avalie o currículo **atual** contra a vaga verificada, sem benefício da dúvida.
+Avalie o rascunho em `output/_tmp/` (sem telefone/e-mail) contra a vaga verificada, sem
+benefício da dúvida. O rascunho deve estar em `output/_tmp/`, sem PII; o relatório da banca
+também não reproduz dados pessoais reais.
+
+### Régua de nota e integridade (obrigatória)
+
+1. **Escala realista:** âncora de estágio honesto, sem experiência formal e com requisitos
+   parciais = **`6.0–7.2/10`** (ATS proporcional ao que a vaga realmente exige). `8.0+`
+   reservado apenas para alta aderência com experiência comprovada ou cobertura quase total dos
+   requisitos. `9.0+` raríssimo.
+2. **Penalidades obrigatórias:** cada requisito **obrigatório** ausente (linguagem principal da
+   vaga, idioma obrigatório, nível de formação exigido) aplica desconto explícito no
+   **Avaliador 1 (ATS)** e no **Avaliador 4 (Dev/Analista Sênior)** e entra listado como
+   **Gap real**. Projetos acadêmicos, pessoais ou sem testes automatizados não equivalem a
+   experiência profissional real.
+3. **Separar duas dimensões no veredito:** **Forma e honestidade do CV** (0–10) e
+   **Competitividade real na vaga** (0–10). As duas notas devem aparecer no diagnóstico/veredito.
+4. **Crítica obrigatória no scorecard compacto:** cada um dos 8 avaliadores deve listar
+   **1 risco/fraqueza concreta** (ou limitação factual que não se resolve só editando texto).
+   Se a competitividade geral for `>= 7.5` com gap obrigatório ou perfil de 1º semestre,
+   justificar explicitamente (senão reavaliar para baixo).
+5. **Justificativa sob demanda:** na entrega padrão do `_v1`, exibir apenas o scorecard
+   compacto (8 linhas). **Somente** quando o usuário perguntar explicitamente o motivo das
+   notas (ex.: *"por que essas notas?"*), responder por avaliador com: (a) o que falta para uma
+   nota maior, (b) por que ainda há chance de passar na triagem, e (c) o que melhorar (separando
+   ajustes de currículo de evolução técnica/portfólio, sem inventar fatos).
 
 ### Avaliador 1 — ATS / Triagem Automática
 
@@ -50,7 +112,8 @@ Tabela obrigatória:
 |---|---|
 
 - **Nota:** 0–100% (cobertura real das palavras-chave relevantes, ponderada pelas exigências
-  centrais da vaga).
+  centrais da vaga). Aplicar desconto explícito por requisito obrigatório ausente (linguagem
+  principal, idioma obrigatório, formação exigida) e registrar cada um como **Gap real**.
 - **Veredito:** `[PASSA]` ou `[BARRADO]` + motivo em uma frase.
 - Palavra-chave só conta como `PRESENTE` se estiver ligada a um fato real; `SINÔNIMO` exige
   equivalência legítima e justificativa.
@@ -83,6 +146,27 @@ Impressão inicial: <1 frase>
 1. <problema concreto ligado à vaga>
 2. <problema concreto ligado à vaga>
 3. <problema concreto ligado à vaga>
+Risco/fraqueza concreta: <1 limitação factual que não se resolve só editando texto>
+```
+
+O Avaliador 4 aplica o mesmo desconto explícito por requisito obrigatório ausente e lista o
+item como **Gap real**.
+
+### Scorecard compacto (8 linhas)
+
+Use ao final da banca, após os ciclos de correção/reavaliação (máx. 2 ciclos internos). Na
+entrega padrão do `_v1`, exibir apenas este scorecard (8 linhas); não incluir justificativas
+longas, a menos que o usuário peça explicitamente o motivo das notas.
+
+```text
+1. ATS/Triagem — <nota 0–100% / [PASSA] ou [BARRADO]> — risco: <1 risco/fraqueza concreta> — <ação aplicada ou ok>
+2. Gestora/Líder Técnica (30s) — <[CHAMARIA] ou [NÃO CHAMARIA]> — risco: <1 risco/fraqueza concreta> — <ação aplicada ou ok>
+3. Futuro Chefe Direto — <nota>/10 — risco: <1 risco/fraqueza concreta> — <ação aplicada ou ok>
+4. Dev/Analista Sênior — <nota>/10 — risco: <1 risco/fraqueza concreta> — <ação aplicada ou ok>
+5. Recrutadora de RH — <nota>/10 — risco: <1 risco/fraqueza concreta> — <ação aplicada ou ok>
+6. Candidato Concorrente — <nota>/10 — risco: <1 risco/fraqueza concreta> — <ação aplicada ou ok>
+7. Gestor de Orçamento/Diretor — <nota>/10 — risco: <1 risco/fraqueza concreta> — <ação aplicada ou ok>
+8. Especialista em Cultura & Soft Skills — <nota>/10 — risco: <1 risco/fraqueza concreta> — <ação aplicada ou ok>
 ```
 
 ## Etapa 2 — Diagnóstico Unificado
@@ -90,9 +174,13 @@ Impressão inicial: <1 frase>
 1. **Matriz de Incompatibilidade** com nível **Alta / Média / Baixa** por item, sustentada por
    evidências.
 2. **Gap Analysis sincero:** separar "falta no currículo (mas existe no perfil)" de
-   "não possui / não comprovado". Nunca disfarçar lacunas.
-3. **Veredito final:** **Vale aplicar / Risco / Pular**, com nota real e justificativa. Se a
-   incompatibilidade for alta e não remediável, recomende **Pular**.
+   "não possui / não comprovado". Nunca disfarçar lacunas. Requisitos obrigatórios ausentes
+   (linguagem principal, idioma obrigatório, formação exigida) entram sempre como **Gap real**.
+3. **Veredito final (duas dimensões):** registrar **Forma e honestidade do CV** (0–10) e
+   **Competitividade real na vaga** (0–10), além do veredito **Vale aplicar / Risco / Pular**
+   com justificativa. Se a incompatibilidade for alta e não remediável, recomende **Pular**.
+   Se a competitividade geral for `>= 7.5` com gap obrigatório ou perfil de 1º semestre,
+   justificar explicitamente; caso contrário, reavaliar para baixo.
 
 ## Etapa 3 — Reestruturação do Currículo
 
@@ -104,29 +192,47 @@ Execute somente se o veredito não for **Pular**.
   Pergunte `Sim / Básico / Não` antes de incluir tecnologia não confirmada.
 - Cada bullet deve seguir `[Verbo de Ação] + [Contexto/Tecnologia] + [Resultado/Impacto]`, com
   resultado comprovável ou placeholder explícito.
-- Contato permanece como `{{TELEFONE}}` e `{{EMAIL}}` até a renderização local.
+- O rascunho fica em `output/_tmp/`, sem telefone/e-mail (`{{TELEFONE}}`/`{{EMAIL}}`), e não é
+  gravado em `output/` como `cv-*` antes da compilação final.
 
-**Pipeline obrigatório:**
+**Pipeline obrigatório (HARD STOP antes do PDF):**
+
+1. Rascunho em `output/_tmp/` sem PII, com triagem de requisitos já aplicada.
+2. Banca da Etapa 1 contra a vaga; corrigir defeitos reais factíveis e reavaliar o critério
+   afetado (máx. 2 ciclos internos).
+3. Validar rascunho:
 
 ```sh
-node career-tools/run-python.mjs skills/li-human/humanize.py <rascunho> -o <limpo>
-node career-tools/check-facts-ptbr.mjs <limpo> --source <cv.md> --facts <cv-facts.json> --json
-node career-tools/render-cv-local.mjs <limpo> -o <final.md>
+node career-tools/check-facts-ptbr.mjs <rascunho> --source <cv.md> --facts <cv-facts.json> --json
+node career-tools/run-python.mjs skills/li-human/detect.py <rascunho> --cv --json
 ```
 
 `check-facts` `exit 0` libera, `exit 1` exige correção e `exit 2` indica erro de configuração.
-O renderizador grava em arquivo local. O agente não deve abrir, ler ou transmitir esse arquivo.
-`--stdout` é proibido no fluxo de agente porque pode expor contato em contexto, terminal ou logs.
-A saída é Markdown; a compilação PDF não está implementada neste repositório.
+`detect.py --cv --json` deve retornar `PASS`.
+
+4. Compilar uma única vez:
+
+```sh
+node career-tools/pdf-cv.mjs --input <cv.local.json> --out-dir output --company <Empresa> --role <Vaga> --version 1 --template ats-1p --layout auto --source <cv.md> --facts <cv-facts.json> --verify-python --strict --json
+```
+
+O contato real só é injetado aqui, depois dos gates, a partir de
+`career-data/contato.local.json` (ou `CAREER_CONTACT_FILE`). A saída final é
+`output/Curriculo_<Nome>_<Empresa>_<Vaga>_v1.pdf`; não gerar `_v2`/`_v3` sem pedido explícito.
+`render-cv-local.mjs`/`finalize-cv.mjs` continuam disponíveis para entrega Markdown
+explicitamente pedida; `--stdout` é proibido no fluxo de agente porque pode expor contato em
+contexto, terminal ou logs. O agente não deve abrir, ler ou transmitir o arquivo final
+renderizado.
 
 ## Etapa 4 — Reavaliação (Antes vs. Depois)
 
-Tabela comparativa somente com Avaliadores 1 e 2:
+Cada correção exige reavaliação do critério/avaliador afetado, com no máximo 2 ciclos
+internos. Atualize o scorecard compacto de 8 linhas ao final. Para os avaliadores afetados
+(inclua sempre 1 e 2 quando o ajuste tocar ATS ou primeira impressão), registre:
 
 | Avaliador | Antes | Depois | Delta |
 |---|---|---|---|
-| 1 — ATS / Triagem Automática | <nota 0–100%, [PASSA]/[BARRADO]> | <nota 0–100%, [PASSA]/[BARRADO]> | <mudança real> |
-| 2 — Gestora / Líder Técnica (30s) | <nota/veredito> | <nota/veredito> | <mudança real> |
+| <afetado> | <nota/veredito> | <nota/veredito> | <mudança real> |
 
 Se o delta não melhorou de verdade, diga isso; não finja sucesso.
 

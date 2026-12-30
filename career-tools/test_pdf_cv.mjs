@@ -6,7 +6,11 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { findOfflineViolations } from './pdf-cv.mjs';
+import {
+  buildContactItems, findFormatViolations, findMarkdownArtifacts, findOfflineViolations,
+  normalizeContactItem, selectCompactLayout,
+} from './pdf-cv.mjs';
+import { checkFacts, extractClaims, extractText } from './check-facts-ptbr.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCRIPT = join(HERE, 'pdf-cv.mjs');
@@ -157,8 +161,17 @@ function scenario1HappyPdf() {
   const run = runJson([resume, '--output', pdf, '--source', sourcePath, '--facts', factsPath, '--verify-python']);
   assert.equal(run.status, 0, `cenário 1 deveria passar: ${run.stdout} ${run.stderr}`);
   assert.equal(run.json.status, 'pass');
-  assert.equal(run.json.template, 'ats/cv-template.ats.html');
+  assert.equal(run.json.template, 'ats-1p');
+  assert.equal(run.json.maxPages, 1);
+  assert.equal(run.json.layoutMode, 'auto');
+  assert.equal(run.json.layoutPreset, 'espacoso');
+  assert.equal(run.json.bodyFontPt, 10);
+  assert.equal(run.json.lineHeight, 1.42);
+  assert.equal(run.json.layoutAttempts, 1);
+  assert.equal(run.json.layoutScore.usableHeightPt > run.json.layoutScore.estimatedHeightPt, true);
   assert.equal(run.json.contactInjected, true);
+  assert.deepEqual(run.json.steps.markdown.artifacts, []);
+  assert.deepEqual(run.json.steps.format.violations, []);
   assert.ok(existsSync(html) && existsSync(pdf));
   const pdfBytes = readFileSync(pdf);
   assert.equal(pdfBytes.subarray(0, 5).toString('latin1'), '%PDF-');
@@ -169,14 +182,24 @@ function scenario1HappyPdf() {
   assert.ok(finalHtml.includes(contact.telefone), 'telefone sintético deveria ser injetado no HTML final');
   assert.ok(finalHtml.includes(contact.email), 'e-mail sintético deveria ser injetado no HTML final');
   assert.ok(!finalHtml.includes('{{'), 'HTML final não deve manter placeholders');
+  assert.ok(!finalHtml.includes('<script'), 'HTML final não pode conter script');
+  assert.ok(finalHtml.includes('<span class="project-meta">— Projeto interno — HTML, CSS e SQL</span>'));
+  const contactLine = finalHtml.match(/<div class="contact">([\s\S]*?)<\/div>/);
+  assert.ok(contactLine, 'HTML compacto deve ter uma linha de contato');
+  assert.ok(!/\|\s*\|/.test(contactLine[1]), 'campos vazios não podem deixar separador sobrando');
+  assert.equal((contactLine[1].match(/\|/g) || []).length, 2, 'cidade, telefone e e-mail geram dois separadores');
+  const contactText = contactLine[1].replace(/<[^>]+>/g, '');
+  assert.equal(contactText, `João Pessoa | ${contact.telefone} | ${contact.email}`);
+  assert.ok(!contactText.includes('  ') && !contactText.startsWith('|') && !contactText.endsWith('|'));
   for (const secret of [contact.telefone, contact.email, 'Ana Clara']) {
     assert.ok(!run.stdout.includes(secret), `resumo JSON não pode conter ${secret}`);
   }
   if (pypdfPython) {
     assert.equal(run.json.verification, 'pypdf');
     assert.equal(typeof run.json.pages, 'number');
-    assert.ok(run.json.pages >= 1 && run.json.pages <= 2, `páginas=${run.json.pages}`);
+    assert.ok(run.json.pages >= 1 && run.json.pages <= 1, `páginas=${run.json.pages}`);
     assert.equal(run.json.pageLimitExceeded, false);
+    assert.equal(run.json.steps.verify.maxPages, 1);
     assert.equal(run.json.textExtracted, true);
     assert.equal(run.json.headerFooterLeak, false);
     const extracted = extractPdfText(pdf);
@@ -393,18 +416,15 @@ function scenario9BrowserFallback() {
 
 function scenario10LongResumePageLimit() {
   const resumeData = baseResume();
-  const entry = () => ({
-    role: 'Analista de Dados',
-    company: 'Empresa Exemplo',
-    period: '2022 – 2024',
-    location: 'João Pessoa',
-    context: 'Equipe de dados e automação',
-    bullets: [
-      'Criação de relatórios em SQL e planilhas.',
-      'Automação de processos com scripts locais.',
-    ],
+  const project = (i) => ({
+    name: `Projeto Exemplo ${i + 1}`,
+    badge: '',
+    meta: 'Python — Dados',
+    description: 'Projeto de exemplo com descrição longa para ocupar espaço no PDF de teste, usando apenas dados sintéticos e sem métricas.',
+    tech: '',
+    url: `github.com/exemplo/projeto-${i + 1}`,
   });
-  resumeData.experience = Array.from({ length: 30 }, entry);
+  resumeData.projects = Array.from({ length: 30 }, (_, i) => project(i));
   const resume = writeJson('s10/cv.json', resumeData);
   const pdf = fixturePath('s10', 'cv.pdf');
   const html = fixturePath('s10', 'cv.html');
@@ -413,21 +433,260 @@ function scenario10LongResumePageLimit() {
     assert.equal(run.status, 1, run.stdout + run.stderr);
     assert.equal(run.json.status, 'fail');
     assert.equal(run.json.step, 'verify');
+    assert.equal(run.json.maxPages, 1);
     assert.equal(run.json.pageLimitExceeded, true);
-    assert.ok(run.json.pages > 2, `páginas=${run.json.pages}`);
+    assert.ok(run.json.pages > 1, `páginas=${run.json.pages}`);
+    assert.equal(run.json.layoutPreset, 'limite');
+    assert.equal(run.json.bodyFontPt, 8.5);
+    assert.equal(run.json.lineHeight, 1.24);
+    assert.ok(run.json.layoutAttempts >= 1);
+    assert.equal(run.json.steps.verify.maxPages, 1);
     assert.equal(run.json.pdf.written, false);
     assert.ok(!existsSync(pdf));
     assert.ok(existsSync(html));
-    notes.push(`10: pages=${run.json.pages} pageLimitExceeded=true PDF não gravado`);
+    const widened = runJson([
+      resume, '--output', fixturePath('s10', 'cv-max.pdf'), '--max-pages', '10', '--verify-python',
+      '--source', sourcePath, '--facts', factsPath,
+    ]);
+    assert.equal(widened.status, 0, widened.stdout + widened.stderr);
+    assert.equal(widened.json.maxPages, 10);
+    assert.ok(widened.json.pages <= 10, `páginas=${widened.json.pages}`);
+    assert.equal(widened.json.pageLimitExceeded, false);
+    assert.equal(widened.json.layoutPreset, 'limite');
+    assert.equal(widened.json.bodyFontPt, 8.5);
+    assert.equal(widened.json.steps.verify.maxPages, 10);
+    assert.ok(existsSync(fixturePath('s10', 'cv-max.pdf')));
+    notes.push(`10: pages=${run.json.pages} pageLimitExceeded=true; --max-pages 10 passou (pages=${widened.json.pages})`);
   } else {
     assert.equal(run.status, 0, run.stdout + run.stderr);
     assert.equal(run.json.status, 'pass');
     assert.equal(run.json.verification, 'manual-required');
     assert.equal(run.json.pages, null);
     assert.equal(run.json.pageLimitExceeded, null);
+    assert.equal(run.json.layoutPreset, 'limite');
+    assert.equal(run.json.bodyFontPt, 8.5);
     assert.ok(existsSync(pdf) && existsSync(html));
-    notes.push('10: pypdf ausente; verification=manual-required e PDF gravado');
+    const widened = runJson([
+      resume, '--output', fixturePath('s10', 'cv-max.pdf'), '--max-pages', '10', '--html-only',
+      '--source', sourcePath, '--facts', factsPath,
+    ]);
+    assert.equal(widened.status, 0, widened.stdout + widened.stderr);
+    assert.equal(widened.json.maxPages, 10);
+    notes.push('10: pypdf ausente; verification=manual-required e --max-pages registrado');
   }
+}
+
+function scenario11DerivedOutputName() {
+  const resume = writeJson('s11/cv.json', baseResume());
+  const outDir = fixturePath('s11', 'out');
+  const versioned = runJson([
+    resume, '--out-dir', outDir, '--company', 'EmpresaX', '--role', 'Estagio_Dados', '--version', '1',
+    '--html-only', '--source', sourcePath, '--facts', factsPath,
+  ]);
+  assert.equal(versioned.status, 0, versioned.stdout + versioned.stderr);
+  assert.equal(versioned.json.mode, 'html-only');
+  assert.ok(existsSync(join(outDir, 'Curriculo_Ana_Clara_EmpresaX_Estagio_Dados_v1.html')));
+  assert.ok(!existsSync(join(outDir, 'Curriculo_Ana_Clara_EmpresaX_Estagio_Dados_v1.pdf')));
+
+  const plain = runJson([
+    resume, '--out-dir', outDir, '--company', 'Empresa X', '--role', 'Estágio Dados',
+    '--html-only', '--source', sourcePath, '--facts', factsPath,
+  ]);
+  assert.equal(plain.status, 0, plain.stdout + plain.stderr);
+  assert.ok(existsSync(join(outDir, 'Curriculo_Ana_Clara_Empresa_X_Estagio_Dados.html')));
+
+  const missingRole = runCli([resume, '--out-dir', outDir, '--company', 'EmpresaX', '--html-only', '--source', sourcePath, '--facts', factsPath]);
+  assert.equal(missingRole.status, 2, missingRole.stdout + missingRole.stderr);
+  notes.push('11: nome Curriculo_<Nome>_<Empresa>_<Vaga>[_vN] derivado e sanitizado sem nome fixo');
+}
+
+function scenario12MarkdownArtifacts() {
+  assert.ok(findMarkdownArtifacts('<p>**negrito**</p>').includes('asterisk'));
+  assert.ok(findMarkdownArtifacts('<p>`código`</p>').includes('backtick'));
+  assert.ok(findMarkdownArtifacts("<p>('palavra)</p>").includes('loose-quote'));
+  assert.deepEqual(findMarkdownArtifacts('<p>texto limpo (com parênteses)</p>'), []);
+
+  const resumeData = baseResume();
+  resumeData.summary = "**Resumo** com `código` e ('aspas).";
+  const resume = writeJson('s12/cv.json', resumeData);
+  const run = runJson([resume, '--output', fixturePath('s12', 'cv.pdf'), '--html-only', '--source', sourcePath, '--facts', factsPath]);
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.equal(run.json.status, 'fail');
+  assert.equal(run.json.step, 'markdown');
+  assert.deepEqual(run.json.steps.markdown.artifacts, ['asterisk', 'backtick', 'loose-quote']);
+  assert.ok(!existsSync(fixturePath('s12', 'cv.html')) && !existsSync(fixturePath('s12', 'cv.pdf')));
+  notes.push('12: lixo de Markdown (asterisco, crase, aspas soltas) bloqueado antes do checkFacts');
+}
+
+function scenario13CheckFactsBlockBreakRegression() {
+  const html = '<section><p>Conclusão prevista: 12/2028</p><h2>Certificações</h2><p>Curso exemplo</p></section>';
+  const text = extractText(html, true);
+  assert.ok(text.includes('\n'), 'extractText deve preservar quebra entre blocos HTML');
+  const claims = extractClaims(text);
+  assert.ok(!claims.includes('2028 certificacoes'), `claim cruzando blocos: ${JSON.stringify(claims)}`);
+  assert.ok(extractClaims(extractText('<p>Concluiu 440 h em 2025</p>', true)).includes('440h'));
+  const result = checkFacts({ docText: html, isHtml: true, sourceText: 'Curso concluído em 12/2028', config: {} });
+  assert.equal(result.verdict, 'pass', JSON.stringify(result.violations));
+  notes.push('13: check-facts não atravessa blocos HTML (regressão "2028 certificacoes")');
+}
+
+function scenario14AdaptiveLayoutProfiles() {
+  const project = (i) => ({
+    name: `Projeto Exemplo ${i + 1}`,
+    badge: '',
+    meta: 'Python — Dados',
+    description: 'Projeto de exemplo com descrição longa para ocupar espaço no PDF de teste, usando apenas dados sintéticos e sem métricas.',
+    tech: '',
+    url: `github.com/exemplo/projeto-${i + 1}`,
+  });
+  const withProjects = (count) => ({ ...baseResume(), projects: Array.from({ length: count }, (_, i) => project(i)) });
+  assert.equal(selectCompactLayout(baseResume(), 'auto').preset, 'espacoso');
+  assert.equal(selectCompactLayout(withProjects(8), 'auto').preset, 'padrao');
+  assert.equal(selectCompactLayout(withProjects(9), 'auto').preset, 'compacto');
+  assert.equal(selectCompactLayout(withProjects(30), 'auto').preset, 'limite');
+
+  const profiles = [
+    ['espacoso', 10, 1.42, '14mm 15mm', 19],
+    ['padrao', 9.5, 1.36, '12mm 14mm', 18],
+    ['compacto', 9, 1.3, '10.5mm 12.5mm', 16.5],
+    ['limite', 8.5, 1.24, '10mm 12mm', 15.5],
+  ];
+  for (const [preset, bodyFontPt, lineHeight, margin, nameFontPt] of profiles) {
+    const resume = writeJson(`s14/${preset}/cv.json`, baseResume());
+    const run = runJson([
+      resume, '--output', fixturePath('s14', preset, 'cv.pdf'), '--layout', preset, '--html-only',
+      '--source', sourcePath, '--facts', factsPath,
+    ]);
+    assert.equal(run.status, 0, `${preset}: ${run.stdout} ${run.stderr}`);
+    assert.equal(run.json.layoutMode, preset);
+    assert.equal(run.json.layoutPreset, preset);
+    assert.equal(run.json.bodyFontPt, bodyFontPt);
+    assert.equal(run.json.lineHeight, lineHeight);
+    assert.equal(run.json.layoutAttempts, 1);
+    assert.equal(run.json.steps.format.status, 'pass');
+    const html = readFileSync(fixturePath('s14', preset, 'cv.html'), 'utf8');
+    assert.ok(html.includes(`@page { size: A4; margin: ${margin}; }`), preset);
+    assert.ok(html.includes(`font-size: ${bodyFontPt}pt; line-height: ${lineHeight}; color: #1a1a1a; font-weight: 400;`), preset);
+    assert.ok(html.includes(`font-size: ${nameFontPt}pt; line-height: 1.15; margin: 0; font-weight: 700;`), preset);
+    assert.ok(html.includes('color: #111111;'), preset);
+    assert.ok(!html.includes('<script'), preset);
+    const fontSizes = [...html.matchAll(/font-size:\s*([0-9.]+)pt/g)].map((match) => Number(match[1]));
+    assert.ok(fontSizes.length >= 4, preset);
+    assert.ok(fontSizes.every((value) => value >= 8.5), `${preset}: piso 8.5pt violado em ${JSON.stringify(fontSizes)}`);
+  }
+
+  const medium = writeJson('s14/medium.json', withProjects(8));
+  const mediumRun = runJson([
+    medium, '--output', fixturePath('s14', 'medium.pdf'), '--html-only', '--source', sourcePath, '--facts', factsPath,
+  ]);
+  assert.equal(mediumRun.status, 0, mediumRun.stdout + mediumRun.stderr);
+  assert.equal(mediumRun.json.layoutMode, 'auto');
+  assert.equal(mediumRun.json.layoutPreset, 'padrao');
+
+  const dense = writeJson('s14/dense.json', withProjects(30));
+  const denseRun = runJson([
+    dense, '--output', fixturePath('s14', 'dense.pdf'), '--html-only', '--layout', 'auto', '--source', sourcePath, '--facts', factsPath,
+  ]);
+  assert.equal(denseRun.status, 0, denseRun.stdout + denseRun.stderr);
+  assert.equal(denseRun.json.layoutPreset, 'limite');
+  assert.equal(denseRun.json.bodyFontPt, 8.5);
+  const denseHtml = readFileSync(fixturePath('s14', 'dense.html'), 'utf8');
+  const denseSizes = [...denseHtml.matchAll(/font-size:\s*([0-9.]+)pt/g)].map((match) => Number(match[1]));
+  assert.ok(denseSizes.every((value) => value >= 8.5), `piso 8.5pt violado: ${JSON.stringify(denseSizes)}`);
+
+  const override = runJson([
+    dense, '--output', fixturePath('s14', 'override.pdf'), '--layout', 'espacoso', '--html-only',
+    '--source', sourcePath, '--facts', factsPath,
+  ]);
+  assert.equal(override.status, 0, override.stdout + override.stderr);
+  assert.equal(override.json.layoutPreset, 'espacoso');
+  assert.equal(override.json.bodyFontPt, 10);
+  assert.equal(override.json.layoutAttempts, 1);
+
+  const invalid = runJson([
+    dense, '--output', fixturePath('s14', 'invalid.pdf'), '--layout', 'invalido', '--html-only',
+    '--source', sourcePath, '--facts', factsPath,
+  ]);
+  assert.equal(invalid.status, 2, invalid.stdout + invalid.stderr);
+  assert.equal(invalid.json.step, 'args');
+  assert.ok(!existsSync(fixturePath('s14', 'invalid.html')) && !existsSync(fixturePath('s14', 'invalid.pdf')));
+  notes.push('14: perfis ats-1p (auto curto/medio/denso, override, piso 8.5pt e pesos fixos)');
+}
+
+function scenario15FormatContactAndMetaGuards() {
+  assert.deepEqual(findFormatViolations('<p>Curso (incompleto</p>'), ['unbalanced-parens']);
+  assert.deepEqual(findFormatViolations('<p>Curso incompleto)</p>'), ['unbalanced-parens']);
+  assert.deepEqual(findFormatViolations('<p>Curso (ok) e (também)</p>'), []);
+  assert.deepEqual(findFormatViolations('<style>.x{color:red}</style><p>Texto (ok)</p>'), []);
+  assert.equal(normalizeContactItem('  João   Pessoa | Centro  '), 'João Pessoa Centro');
+  assert.deepEqual(
+    buildContactItems({ location: '  João   Pessoa | Centro  ', linkedin: ' | linkedin.com/in/exemplo ', portfolio: '   ' }),
+    ['João Pessoa Centro', '{{TELEFONE}}', '{{EMAIL}}', 'linkedin.com/in/exemplo'],
+  );
+  assert.deepEqual(buildContactItems({ location: '', linkedin: '', portfolio: '' }), ['{{TELEFONE}}', '{{EMAIL}}']);
+
+  const contactResumeData = baseResume();
+  contactResumeData.location = '  João   Pessoa | Centro  ';
+  contactResumeData.linkedin = ' linkedin.com/in/exemplo ';
+  contactResumeData.projects[0].meta = '— Python, pandas, Matplotlib, seaborn';
+  const contactResume = writeJson('s15/contact.json', contactResumeData);
+  const contactRun = runJson([
+    contactResume, '--output', fixturePath('s15', 'contact.pdf'), '--html-only',
+    '--source', sourcePath, '--facts', factsPath,
+  ]);
+  assert.equal(contactRun.status, 0, contactRun.stdout + contactRun.stderr);
+  const contactHtmlFile = readFileSync(fixturePath('s15', 'contact.html'), 'utf8');
+  const contactLine = contactHtmlFile.match(/<div class="contact">([\s\S]*?)<\/div>/);
+  assert.ok(contactLine);
+  const contactText = contactLine[1].replace(/<[^>]+>/g, '');
+  assert.equal(contactText, `João Pessoa Centro | ${contact.telefone} | ${contact.email} | linkedin.com/in/exemplo`);
+  assert.ok(!contactText.includes('  ') && !contactText.includes('||') && !contactText.startsWith('|') && !contactText.endsWith('|'));
+  assert.ok(contactHtmlFile.includes('<span class="project-meta">— Python, pandas, Matplotlib, seaborn</span>'));
+  assert.ok(!contactHtmlFile.includes('— —'));
+  assert.ok(!contactHtmlFile.includes('Matplotlib.'));
+  assert.deepEqual(findFormatViolations(contactHtmlFile), []);
+  assert.deepEqual(contactRun.json.steps.format.violations, []);
+
+  const parenResumeData = baseResume();
+  parenResumeData.summary = 'Curso (incompleto sem fechar.';
+  const parenResume = writeJson('s15/paren.json', parenResumeData);
+  const parenRun = runJson([
+    parenResume, '--output', fixturePath('s15', 'paren.pdf'), '--html-only',
+    '--source', sourcePath, '--facts', factsPath,
+  ]);
+  assert.equal(parenRun.status, 1, parenRun.stdout + parenRun.stderr);
+  assert.equal(parenRun.json.status, 'fail');
+  assert.equal(parenRun.json.step, 'format');
+  assert.deepEqual(parenRun.json.steps.format.violations, ['unbalanced-parens']);
+  assert.ok(!existsSync(fixturePath('s15', 'paren.html')) && !existsSync(fixturePath('s15', 'paren.pdf')));
+  notes.push('15: parênteses, separador de contato e meta de projeto validados (unitário + e2e)');
+}
+
+function scenario16AutoFallbackToLimite() {
+  if (!pypdfPython) {
+    notes.push('16: fallback auto pulado sem pypdf');
+    return;
+  }
+  const resumeData = baseResume();
+  resumeData.summary = Array.from({ length: 900 }, () => 'mmmm').join(' ');
+  const resume = writeJson('s16/cv.json', resumeData);
+  const run = runJson([
+    resume, '--output', fixturePath('s16', 'cv.pdf'), '--layout', 'auto', '--verify-python',
+    '--source', sourcePath, '--facts', factsPath,
+  ]);
+  assert.equal(run.status, 1, run.stdout + run.stderr);
+  assert.equal(run.json.step, 'verify');
+  assert.equal(run.json.layoutPreset, 'limite');
+  assert.equal(run.json.bodyFontPt, 8.5);
+  assert.ok(run.json.layoutAttempts >= 2, `tentativas=${run.json.layoutAttempts}`);
+  assert.ok(run.json.pages > 1, `páginas=${run.json.pages}`);
+  assert.equal(run.json.pageLimitExceeded, true);
+  assert.equal(run.json.pdf.written, false);
+  assert.ok(!existsSync(fixturePath('s16', 'cv.pdf')));
+  const html = readFileSync(fixturePath('s16', 'cv.html'), 'utf8');
+  const sizes = [...html.matchAll(/font-size:\s*([0-9.]+)pt/g)].map((match) => Number(match[1]));
+  assert.ok(sizes.every((value) => value >= 8.5));
+  notes.push(`16: fallback auto desceu para limite (tentativas=${run.json.layoutAttempts}, pages=${run.json.pages}) sem reduzir abaixo de 8.5pt`);
 }
 
 let failure = null;
@@ -442,6 +701,12 @@ try {
   scenario8SyntheticPiiLeakScan();
   scenario9BrowserFallback();
   scenario10LongResumePageLimit();
+  scenario11DerivedOutputName();
+  scenario12MarkdownArtifacts();
+  scenario13CheckFactsBlockBreakRegression();
+  scenario14AdaptiveLayoutProfiles();
+  scenario15FormatContactAndMetaGuards();
+  scenario16AutoFallbackToLimite();
 } catch (error) {
   failure = error;
 } finally {

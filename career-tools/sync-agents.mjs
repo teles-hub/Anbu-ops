@@ -19,8 +19,9 @@ const BRIDGE_TEXT = [
   '',
   'Regras que valem para todos os agentes (resumo; detalhes em AGENTS.md):',
   '- Onboarding: se faltar `config.local.json`, pausa tarefas de vaga e orienta rodar `setup.mjs`.',
-  '- Nunca ler `career-data/contato.local.json`; contato é injetado só por `render-cv-local.mjs`.',
-  '- Pipeline: posting-guard -> matching/rascunho -> humanizador -> check-facts -> render-cv-local.',
+  '- Nunca ler `career-data/contato.local.json`; contato é injetado só por `pdf-cv.mjs`/`render-cv-local.mjs`.',
+  '- HARD STOP antes do PDF: rascunho sem PII em `output/_tmp/` -> banca 8 avaliadores -> check-facts/detect -> `pdf-cv.mjs` (_v1, `ats-1p`, `--layout auto`, 1 página); apagar só o conteúdo de `output/_tmp/` ao validar o `_v1` (nunca `output/_backup/` ou PDFs finais).',
+  '- Entrega única `_v1` em `output/`; `_v2`/`_v3` só por pedido explícito do usuário.',
   '- Keywords do currículo: só do perfil/projetos/inventário; nunca inventar (pergunte antes).',
   '- Skills compartilhadas: `skills/`.',
 ].join('\n') + '\n';
