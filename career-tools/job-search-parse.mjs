@@ -236,6 +236,36 @@ export function normalizeModality(value) {
   return 'multiplo';
 }
 
+const MODALITY_HINT_PATTERNS = [
+  ['remoto', /(?<![\p{L}\p{N}])(?:remot[oa]s?|home[\s-]office|teletrabalho)(?![\p{L}\p{N}])/giu],
+  ['hibrido', /(?<![\p{L}\p{N}])h[íi]brid[oa]s?(?![\p{L}\p{N}])/giu],
+  ['presencial', /(?<![\p{L}\p{N}])presencia(?:l|is)(?![\p{L}\p{N}])/giu],
+];
+const MODALITY_NEGATION_RE = /(?<![\p{L}\p{N}])(?:não|nao|sem|exceto|nem)(?![\p{L}\p{N}])/iu;
+
+function isNegatedModalityMention(text, index) {
+  const before = text.slice(Math.max(0, index - 25), index);
+  const sep = Math.max(
+    before.lastIndexOf('.'),
+    before.lastIndexOf(';'),
+    before.lastIndexOf('\n'),
+    before.lastIndexOf(','),
+  );
+  const window = sep >= 0 ? before.slice(sep + 1) : before;
+  return MODALITY_NEGATION_RE.test(window);
+}
+
+export function extractModalityHints(description) {
+  const text = sanitizeHtmlToText(description);
+  const hints = new Set();
+  for (const [name, pattern] of MODALITY_HINT_PATTERNS) {
+    for (const match of text.matchAll(pattern)) {
+      if (!isNegatedModalityMention(text, match.index)) hints.add(name);
+    }
+  }
+  return [...hints].sort();
+}
+
 // ---------------------------------------------------------------------------
 // XML (RSS 2.0 / Atom 1.0) ? manual scanning, DTD/ENTITY rejected
 // ---------------------------------------------------------------------------
@@ -628,13 +658,19 @@ function jsonLdLocation(node) {
 }
 
 function jsonLdRawPosting(node) {
-  let modality = toFieldText(node.modality ?? node.workplaceType ?? node.jobLocationType);
-  if (/telecommute/i.test(modality)) modality = 'remoto';
+  const jobLocationType = toFieldText(node.jobLocationType);
+  let modality = toFieldText(node.modality ?? node.workplaceType);
+  let modalitySource = '';
+  if (jobLocationType) {
+    modality = /telecommute/i.test(jobLocationType) ? 'remoto' : jobLocationType;
+    modalitySource = 'jsonld';
+  }
   return {
     title: toFieldText(node.title ?? node.name),
     company: toFieldText(node.hiringOrganization),
     location: jsonLdLocation(node),
     modality,
+    modalitySource,
     description: toFieldText(node.description),
     url: toFieldText(node.url),
     postedAt: toFieldText(node.datePosted),
@@ -689,6 +725,7 @@ export function parseHtmlPosting(html, fallbackUrl = '') {
     company: p.company || page.company,
     location: p.location || page.location,
     modality: p.modality || page.modality,
+    modalitySource: p.modalitySource || '',
     description: p.description || page.description,
     url: p.url || page.url,
     postedAt: p.postedAt || page.postedAt,
@@ -790,7 +827,28 @@ export function normalizePosting(raw, context = {}) {
   const fetchedAt = context.fetchedAt ?? new Date().toISOString();
   const postedAt = normalizePostedAt(item.postedAt);
   const explicitModality = toFieldText(item.modality);
-  const modality = explicitModality.trim() ? normalizeModality(explicitModality) : normalizeModality([title, location].join(' '));
+  let modality;
+  let modalitySource;
+  let modalityHints = [];
+  if (item.modalitySource === 'jsonld') {
+    modality = normalizeModality(explicitModality);
+    modalitySource = 'jsonld';
+  } else if (explicitModality.trim()) {
+    modality = normalizeModality(explicitModality);
+    modalitySource = 'explicit';
+  } else {
+    modalityHints = extractModalityHints(rawDescription);
+    if (modalityHints.length === 1) {
+      modality = modalityHints[0];
+      modalitySource = 'description';
+    } else if (modalityHints.length >= 2) {
+      modality = 'indefinido';
+      modalitySource = 'description-ambiguous';
+    } else {
+      modality = 'indefinido';
+      modalitySource = 'none';
+    }
+  }
   const query = context.query ?? '';
   const key = sourceUrl ? `url:${sourceUrl}` : `text:${normalizeForMatch(title)}|${normalizeForMatch(company)}|${normalizeForMatch(location)}`;
   const id = shortHash(key);
@@ -805,6 +863,8 @@ export function normalizePosting(raw, context = {}) {
     company,
     location,
     modality,
+    modalitySource,
+    modalityHints,
     descriptionText,
     keywordScore: keywordScoreFor(query, title, descriptionText),
     status: flagged ? 'flagged' : 'approved',
@@ -832,7 +892,11 @@ export function dedupePostings(postings) {
     if (!existing.postedAt && posting.postedAt) existing.postedAt = posting.postedAt;
     if (!existing.sourceUrl && posting.sourceUrl) { existing.sourceUrl = posting.sourceUrl; existing.sources[0].sourceUrl = posting.sourceUrl; }
     if (!existing.descriptionText && posting.descriptionText) existing.descriptionText = posting.descriptionText;
-    if (existing.modality === 'indefinido' && posting.modality !== 'indefinido') existing.modality = posting.modality;
+    if (existing.modality === 'indefinido' && posting.modality !== 'indefinido') {
+      existing.modality = posting.modality;
+      existing.modalitySource = posting.modalitySource;
+      existing.modalityHints = [...(posting.modalityHints || [])];
+    }
     existing.keywordScore = Math.max(existing.keywordScore || 0, posting.keywordScore || 0);
     if (posting.status === 'flagged' && existing.status !== 'flagged') {
       existing.status = 'flagged';

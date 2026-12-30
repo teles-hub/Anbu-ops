@@ -151,6 +151,75 @@ try {
     assert.equal(LIMITS.descriptionText, 15000);
   });
 
+  await test('modalitySource/modalityHints: JSON-LD vence e descrição decide com negação', async () => {
+    const jsonLdPosting = (overrides = {}) => {
+      const ld = {
+        '@context': 'https://schema.org',
+        '@type': 'JobPosting',
+        title: 'Vaga Teste',
+        description: 'Texto qualquer.',
+        hiringOrganization: { '@type': 'Organization', name: 'Empresa X' },
+        jobLocation: {
+          '@type': 'Place',
+          address: { '@type': 'PostalAddress', addressLocality: 'S\u00e3o Paulo', addressRegion: 'SP', addressCountry: 'Brazil' },
+        },
+        datePosted: '2026-08-07',
+        url: 'https://jobs.example.test/vaga/sintetica',
+        ...overrides,
+      };
+      return '<!doctype html><html><head><title>P\u00e1gina</title>'
+        + `<script type="application/ld+json">${JSON.stringify(ld)}</script>`
+        + '</head><body><main><p>texto</p></main></body></html>';
+    };
+    const normalizedFromHtml = (html) => normalizePosting(parseHtmlPosting(html)[0], { source: 'html', fetchedAt: '2026-01-02T03:04:05.000Z' });
+
+    // (a) JSON-LD TELECOMMUTE vence texto divergente
+    const a = normalizedFromHtml(jsonLdPosting({ jobLocationType: 'TELECOMMUTE', description: '<p>Vaga presencial em S\u00e3o Paulo.</p>' }));
+    assert.equal(a.modality, 'remoto');
+    assert.equal(a.modalitySource, 'jsonld');
+    assert.deepEqual(a.modalityHints, []);
+
+    // (b) 1 hint na descrição promove a modalidade
+    const b = normalizedFromHtml(jsonLdPosting({ description: '<p>Vaga 100% remota.</p>' }));
+    assert.equal(b.modality, 'remoto');
+    assert.equal(b.modalitySource, 'description');
+    assert.deepEqual(b.modalityHints, ['remoto']);
+
+    // (c) 3 hints → indefinido/description-ambiguous
+    const c = normalizedFromHtml(jsonLdPosting({ description: '<p>Presencial, h\u00edbrido ou remoto.</p>' }));
+    assert.equal(c.modality, 'indefinido');
+    assert.equal(c.modalitySource, 'description-ambiguous');
+    assert.deepEqual(c.modalityHints, ['hibrido', 'presencial', 'remoto']);
+
+    // (d) menção negada não conta; a outra vale
+    const d = normalizedFromHtml(jsonLdPosting({ description: '<p>N\u00e3o \u00e9 remoto, vaga presencial.</p>' }));
+    assert.equal(d.modality, 'presencial');
+    assert.equal(d.modalitySource, 'description');
+    assert.deepEqual(d.modalityHints, ['presencial']);
+
+    // (e) todas negadas → 0 hints
+    const e = normalizedFromHtml(jsonLdPosting({ description: '<p>N\u00e3o \u00e9 remoto nem h\u00edbrido.</p>' }));
+    assert.equal(e.modality, 'indefinido');
+    assert.equal(e.modalitySource, 'none');
+    assert.deepEqual(e.modalityHints, []);
+
+    // (e2) negação após vírgula ("nem" depois da vírgula)
+    const e2 = normalizedFromHtml(jsonLdPosting({ description: '<p>N\u00e3o \u00e9 remoto, nem h\u00edbrido.</p>' }));
+    assert.equal(e2.modality, 'indefinido');
+    assert.equal(e2.modalitySource, 'none');
+    assert.deepEqual(e2.modalityHints, []);
+
+    // HTML removido e entidade numérica básica decodificada
+    const ent = normalizedFromHtml(jsonLdPosting({ description: '<p>Vaga h&#237;brida &amp; flex\u00edvel.</p>' }));
+    assert.equal(ent.modality, 'hibrido');
+    assert.equal(ent.modalitySource, 'description');
+    assert.deepEqual(ent.modalityHints, ['hibrido']);
+
+    // Campo explícito legado continua tendo prioridade sobre a descrição
+    const explicit = normalizePosting({ title: 'Vaga', modality: 'remoto', description: 'Vaga presencial.' }, { source: 'test' });
+    assert.equal(explicit.modality, 'remoto');
+  });
+
   // -------------------------------------------------------------------------
   // Parsers: JSON, JSONL, RSS, Atom, HTML
   // -------------------------------------------------------------------------

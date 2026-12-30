@@ -37,6 +37,12 @@ PRONOUNS = re.compile(
     r"você|vocês|seu|sua|seus|suas|tu|te|ti|contigo)\b",
     re.IGNORECASE,
 )
+# Verbos comuns de relato em 1ª pessoa (sujeito oculto). Lista fechada, sem sufixo -i/-ei
+# para não capturar "lei", "rei" ou "aqui".
+REPORT_VERBS = re.compile(
+    r"\b(?:testei|fiz|usei|criei|mudei|ajustei|notei|aprendi|vi|sei|achei|optei|prefiro|mantenho|decidi)\b",
+    re.IGNORECASE,
+)
 # Marcadores coloquiais são preferência OPCIONAL (voice.md); nunca obrigatórios.
 INFORMAL = re.compile(r"\b(?:pra|tá|tô|cê|tava|tô|a\s+gente)\b", re.IGNORECASE)
 NUMBERS = re.compile(r"\b\d[\d.,]*%?\b|R\$\s?\d|\$\d")
@@ -170,7 +176,7 @@ def check_voice(text, lex, cv=False):
     if len(w) < 25:
         return {"score": 50.0, "detail": "texto curto demais para julgar a voz"}
     per100 = 100.0 / len(w)
-    person = len(PRONOUNS.findall(text)) * per100
+    person = (len(PRONOUNS.findall(text)) + len(REPORT_VERBS.findall(text))) * per100
     informal = len(INFORMAL.findall(text)) * per100
     tells = 0
     for s in lex["structures"]:
@@ -192,7 +198,10 @@ def check_voice(text, lex, cv=False):
         detail = "modo CV (sem exigência de 1ª pessoa), %d tell(s) estrutural(is)" % tells
     else:
         score = clamp(person_score * 0.40 + tells_score * 0.60 - penalty)
-        detail = "%.1f pronomes pessoais/100, %d tell(s) estrutural(is)" % (person, tells)
+        # Sem nenhuma marca de 1ª pessoa, a nota não pode cruzar o piso de PASS (55).
+        if person == 0:
+            score = min(score, 54.0)
+        detail = "%.1f marcadores de 1ª pessoa/100, %d tell(s) estrutural(is)" % (person, tells)
     if penalty:
         detail += ", bullets uniformes"
     detail += ", marcadores informais: %.1f/100 (opcional)" % informal

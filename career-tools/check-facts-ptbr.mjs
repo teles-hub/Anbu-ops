@@ -138,7 +138,9 @@ function siglaBoundary(text, term, flags) {
 
 function sourceSupportsSigla(sigla, sourceText, sourceNorm) {
   const raw = sourceText || '';
-  if (siglaBoundary(raw, sigla, 'u')) return true;
+  // Sigla mista (K8s, S3, E2E) aceita fonte em caixa baixa; ALL-CAPS (OS, ATS) segue case-sensitive.
+  const flags = /[\da-z]/.test(sigla) ? 'iu' : 'u';
+  if (siglaBoundary(raw, sigla, flags)) return true;
   const equivalents = SIGLA_EQUIVALENTS.get(sigla) || [];
   return equivalents.some((eq) => (/^[A-Z]{2,8}$/.test(eq)
     ? siglaBoundary(raw, eq, 'u')

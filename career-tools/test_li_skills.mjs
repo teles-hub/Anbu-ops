@@ -87,7 +87,7 @@ try {
   assert.ok(stackDefault.checks.VOICE.score < 55, 'sem --cv as tríades contam como tell');
   assert.ok(stackCv.checks.VOICE.score >= 55, '--cv não deve penalizar listas técnicas minúsculas');
 
-  // 3b-3. Determinístico sem --cv: BURST/SPEC bons, 0 pronomes de 1ª pessoa
+  // 3b-3. Determinístico sem --cv: BURST/SPEC bons, 0 marcas de 1ª pessoa → não pode PASS
   const neutro = 'O time da Contabilize fechou o relatório de março em 3 dias. Ficou pronto agora. '
     + 'A fila de chamados caiu de 120 para 40 em duas semanas, sem retrabalho. Sem bug novo. '
     + 'O cliente da Vila Prudente aprovou o orçamento de R$ 12 mil na reunião de sexta. Duas entregas seguidas.';
@@ -96,10 +96,30 @@ try {
   const neutroDet = JSON.parse(runPy([join(root, 'skills', 'li-human', 'detect.py'), neutroFile, '--json']).stdout);
   assert.equal(neutroDet.checks.BURSTINESS.score, 91.9);
   assert.equal(neutroDet.checks.SPECIFICITY.score, 100.0);
-  assert.equal(neutroDet.checks.VOICE.score, 60.0, '0 pronomes e 0 tells sem --cv → VOICE 60');
-  assert.equal(neutroDet.human_score, 78.2);
-  assert.equal(neutroDet.verdict, 'PASS');
-  console.log('detect sem --cv (neutro): VOICE=' + neutroDet.checks.VOICE.score + ' nota=' + neutroDet.human_score + ' ' + neutroDet.verdict);
+  assert.equal(neutroDet.checks.VOICE.score, 54.0, '0 marcas de 1ª pessoa → VOICE limitada a 54');
+  assert.equal(neutroDet.human_score, 75.1);
+  assert.equal(neutroDet.verdict, 'REVIEW');
+  console.log('detect sem --cv (neutro 0 voz): antes VOICE=60.0 nota=78.2 PASS -> depois VOICE='
+    + neutroDet.checks.VOICE.score + ' nota=' + neutroDet.human_score + ' ' + neutroDet.verdict);
+
+  // 3b-4. PT-BR com 1ª pessoa implícita (sem "eu") não é punido por falta de voz
+  const implicito = 'Testei o fluxo da Contabilize e fiz o relatório de março em 3 dias. Ficou pronto agora. '
+    + 'Ajustei a fila de chamados e caí de 120 para 40 em duas semanas, sem retrabalho. Sem bug novo. '
+    + 'Criei o orçamento de R$ 12 mil para o cliente da Vila Prudente na reunião de sexta. Duas entregas seguidas.';
+  assert.ok(!/\beu\b/i.test(implicito), 'fixture não deve conter "eu"');
+  const implicitoFile = join(tmp, 'implicito-detect.txt');
+  writeFileSync(implicitoFile, implicito, 'utf8');
+  const implicitoDet = JSON.parse(runPy([join(root, 'skills', 'li-human', 'detect.py'), implicitoFile, '--json']).stdout);
+  assert.ok(implicitoDet.checks.VOICE.score > 60, 'verbos de 1ª pessoa implícita contam como voz: ' + implicitoDet.checks.VOICE.score);
+  assert.equal(implicitoDet.verdict, 'PASS');
+  console.log('detect sem --cv (1ª pessoa implícita, sem "eu"): VOICE=' + implicitoDet.checks.VOICE.score
+    + ' nota=' + implicitoDet.human_score + ' ' + implicitoDet.verdict);
+
+  // 3b-5. --cv não penaliza ausência de 1ª pessoa (mesmo texto neutro)
+  const neutroCv = JSON.parse(runPy([join(root, 'skills', 'li-human', 'detect.py'), neutroFile, '--cv', '--json']).stdout);
+  assert.ok(neutroCv.checks.VOICE.score >= 55, '--cv sem 1ª pessoa não é penalizado');
+  assert.equal(neutroCv.verdict, 'PASS');
+  console.log('detect --cv (neutro): VOICE=' + neutroCv.checks.VOICE.score + ' nota=' + neutroCv.human_score + ' ' + neutroCv.verdict);
 
   // 3c. humanize.py grava LF mesmo no Windows
   const hIn = join(tmp, 'lf-in.txt');

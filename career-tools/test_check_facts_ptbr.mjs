@@ -232,6 +232,17 @@ r = run('sigla-os-case-sensitive-bad.md', 'Suporte a OS variado.', { source: 'Te
 assert.equal(r.status, 1, r.stdout + r.stderr);
 assert.ok(r.json.violations.some((v) => v.text === 'OS'), JSON.stringify(r.json));
 
+// 13d. Siglas com dígito/minúscula aceitam fonte em caixa baixa, preservando fronteiras
+r = run('sigla-k8s-lower-ok.md', 'Deploy em K8s no cluster.', { source: 'Cluster k8s em produção.' });
+assert.equal(r.status, 0, r.stdout + r.stderr);
+
+r = run('siglas-mistas-lower-ok.md', 'Uso S3, EC2 e E2E.', { source: 'Arquitetura com s3, ec2 e testes e2e.' });
+assert.equal(r.status, 0, r.stdout + r.stderr);
+
+r = run('sigla-k8s-boundary-bad.md', 'Deploy em K8s no cluster.', { source: 'Cluster k8sx em produção.' });
+assert.equal(r.status, 1, r.stdout + r.stderr);
+assert.ok(r.json.violations.some((v) => v.text === 'K8s'), JSON.stringify(r.json));
+
 // 14. Multiplicador "2x" sem fonte falha; com fonte passa
 r = run('mult-bad.md', 'API 2x mais rápida.', { source: 'API rápida.' });
 assert.equal(r.status, 1);
