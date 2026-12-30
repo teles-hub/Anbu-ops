@@ -43,9 +43,13 @@ etapas em ordem; não pule a Etapa 0, a banca nem o HARD STOP antes de rodar `pd
 - O setup lê telefone/e-mail sem eco apenas em terminal interativo. Em ambientes sem TTY,
   a coleta é ignorada, sem fallback para entrada visível.
 - O `.gitignore` impede commits acidentais, mas não impede leitura por processos/agentes com
-  acesso ao sistema de arquivos. A instrução de não ler arquivos privados é uma regra de
-  comportamento, não uma barreira técnica. Use sandbox/permissões reais para negar acesso a
-  `career-data/**`, `*.local.json`, `config.local.json` e ao diretório de saída.
+  acesso ao sistema de arquivos. A instrução de privacidade é uma regra de comportamento, não
+  uma barreira técnica; use sandbox/permissões reais para proteger o que continua bloqueado.
+- Para matching, avaliação e guards, a leitura local de `config.local.json` e
+  `career-data/cv.md` é obrigatória quando o fluxo precisar ancorar o perfil; ela não autoriza
+  enviar PII a serviços externos, imprimir PII no chat/relatório ou commitar dados pessoais.
+- Continuam bloqueados `career-data/contato.local.json`, `.env`, tokens/chaves/cookies/segredos
+  e o diretório de saída com currículo final renderizado.
 - A avaliação é feita sobre rascunho em `output/_tmp/` sem telefone/e-mail; não peça, leia, exiba
   nem transcreva contato real. O contato só é injetado pelo compilador local
   `pdf-cv.mjs`/`render-cv-local.mjs` a partir de `career-data/contato.local.json` (ou
