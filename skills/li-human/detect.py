@@ -131,11 +131,27 @@ def check_fingerprint(text, lex):
     }
 
 
+# Lista fechada de termos de stack em minúsculas: tríades assim ("python, sql e git")
+# são listas técnicas normais de CV, não tells. Fora da lista, continua tell.
+STACK_TERMS = {
+    "ansible", "apache", "aws", "bash", "css", "docker", "django", "flask",
+    "git", "github", "gitlab", "graphql", "grpc", "html", "java", "javascript",
+    "jest", "js", "junit", "kafka", "kotlin", "laravel", "linux", "mongodb",
+    "mysql", "nginx", "node", "nodejs", "php", "postgres", "postgresql",
+    "powershell", "pytest", "python", "rabbitmq", "rails", "react", "redis",
+    "rest", "ruby", "sql", "sqlite", "spring", "swift", "terraform", "ts",
+    "typescript", "vue",
+}
+
+
 def _cv_ignores_triad(match, text):
     """Triads of proper names / technical lists are normal in a CV, not a tell."""
     items = [p.strip() for p in re.split(r",|\s+e\s+", match.group(0)) if p.strip()]
     if len(items) != 3:
         return False
+    # Listas técnicas minúsculas ("python, sql e git") são normais no CV.
+    if all(item.lower() in STACK_TERMS for item in items):
+        return True
     # Uppercase after the first letter signals acronyms, brands or tech names (NumPy, GitHub, SQL).
     if any(ch.isupper() for item in items[1:] for ch in item):
         return True

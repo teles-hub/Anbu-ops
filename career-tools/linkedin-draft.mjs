@@ -26,10 +26,24 @@ const KINDS = new Map([
 const MAX_CARDS = 3;
 
 // Heurística conservadora: bloqueia o rascunho para revisão; não é detector completo de PII.
+// CPF: valida mod-11 dos 2 DVs; corridos aleatórios de 11 dígitos colidem ~1% das vezes.
+const isCpf = (value) => {
+  const digits = String(value).replace(/\D/g, '');
+  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false;
+  const dv = (len) => {
+    let sum = 0;
+    for (let i = 0; i < len; i += 1) sum += Number(digits[i]) * (len + 1 - i);
+    const rest = (sum * 10) % 11;
+    return rest === 10 ? 0 : rest;
+  };
+  return dv(9) === Number(digits[9]) && dv(10) === Number(digits[10]);
+};
+// Telefone exige sinal claro: +55, DDD ou hífen entre grupos — nunca um corrido de 8 dígitos.
 const PII_RULES = [
   ['e-mail', /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi],
-  ['telefone', /(?:\+?55[\s.-]*)?(?:\(\d{2}\)[\s.-]*|\d{2}[\s.-]+)?(?:9\d{4}|\d{4})[\s.-]?\d{4}\b/g],
-  ['CPF', /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g],
+  ['telefone', /\+55[\s.-]*(?:\(\d{2}\)[\s.-]*|\d{2}[\s.-]*)?(?:9\d{4}|\d{4})[\s.-]?\d{4}\b|(?:\(\d{2}\)[\s.-]*|\d{2}[\s.-]+)(?:9\d{4}|\d{4})[\s.-]?\d{4}\b|\b(?:9\d{4}|\d{4})-\d{4}\b/g],
+  ['CPF', /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/g, isCpf],
+  ['CPF', /\b\d{11}\b/g, isCpf],
   ['caminho com usuário', /\b[A-Z]:\\Users\\[^\\\s"'<>]+|\/home\/[^/\s"'<>]+|\/Users\/[^/\s"'<>]+/gi],
 ];
 
@@ -89,9 +103,12 @@ export function findPii(draft) {
   const hits = [];
   for (const [field, text] of fields) {
     if (!text) continue;
-    for (const [kind, regex] of PII_RULES) {
+    for (const [kind, regex, validator] of PII_RULES) {
       regex.lastIndex = 0;
-      if (regex.test(text)) hits.push({ field, kind });
+      const found = validator
+        ? [...text.matchAll(regex)].some((m) => validator(m[0]))
+        : regex.test(text);
+      if (found) hits.push({ field, kind });
     }
   }
   return hits;

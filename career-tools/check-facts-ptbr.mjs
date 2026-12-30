@@ -34,12 +34,12 @@ const NUM_WORD_RE = Object.keys(NUMBER_WORDS).join('|');
 // shortcut: só siglas ALL-CAPS (2-8 chars) são checadas; nomes de tecnologia em minúsculas
 // (ex.: "docker", "kubernetes") só entram na checagem manualmente via allow_metrics quando precisarem de trava.
 const SIGLA_WHITELIST = new Set(['PDF', 'JSON', 'HTML', 'CSS', 'SQL', 'API', 'HTTP', 'HTTPS', 'URL', 'UTF', 'IA', 'TI', 'CV', 'CEP']);
-const SIGLA_RE = /\b[A-Z][A-Z0-9]{1,7}\b/g;
+const SIGLA_RE = /(?<![A-Za-z0-9])[A-Z](?:[A-Z0-9]{1,7}|[A-Z0-9]{0,6}[0-9]s)\b/g;
 // Equivalências controladas: lista fechada; a sigla só passa se a fonte sustentar o conceito.
 const SIGLA_EQUIVALENTS = new Map([
   ['AI', ['IA', 'inteligência artificial']],
   ['CI', ['integração contínua', 'continuous integration']],
-  ['ATS', ['ATS', 'rastreamento de candidaturas', 'acompanhamento de candidaturas', 'applicant tracking system']],
+  ['ATS', ['ATS', 'rastreamento de candidaturas', 'rastreamento de candidatos', 'acompanhamento de candidaturas', 'applicant tracking system']],
 ]);
 
 const ENTITIES = {
@@ -138,7 +138,7 @@ function siglaBoundary(text, term, flags) {
 
 function sourceSupportsSigla(sigla, sourceText, sourceNorm) {
   const raw = sourceText || '';
-  if (siglaBoundary(raw, sigla, 'iu')) return true;
+  if (siglaBoundary(raw, sigla, 'u')) return true;
   const equivalents = SIGLA_EQUIVALENTS.get(sigla) || [];
   return equivalents.some((eq) => (/^[A-Z]{2,8}$/.test(eq)
     ? siglaBoundary(raw, eq, 'u')

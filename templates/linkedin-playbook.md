@@ -4,7 +4,7 @@ ultima_atualizacao: 2026-12-29
 
 Contrato padrão para todo post. Ler antes de escrever; não pesquisar regras na web a cada post.
 
-**Validade:** se passar de 30 dias de `ultima_atualizacao` (ou se o usuário pedir para atualizar um tema), solte 1 linha de aviso sugerindo colar 2–3 posts públicos de referência em `templates/linkedin-refs.example.md`; use-os só para atualizar padrões estruturais (gancho, ritmo, emojis, hashtags, formato visual), sem copiar conteúdo de terceiros.
+**Validade:** se passar de 30 dias de `ultima_atualizacao` (ou se o usuário pedir para atualizar um tema), solte 1 linha de aviso sugerindo colar 2–3 posts públicos de referência direto no chat ou copiar o modelo de `templates/linkedin-refs.example.md` para `output/linkedin-refs.local.md` (git-ignorado) e preencher lá; use-os só para atualizar padrões estruturais (gancho, ritmo, emojis, hashtags, formato visual), sem copiar conteúdo de terceiros.
 
 ## Estrutura
 - **Gancho nas 2 primeiras linhas** (antes do "ver mais"): fato concreto, número ou tensão. Sem aquecimento genérico.

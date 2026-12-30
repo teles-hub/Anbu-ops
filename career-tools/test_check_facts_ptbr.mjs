@@ -210,6 +210,28 @@ assert.equal(r.status, 0, r.stdout + r.stderr);
 r = run('equiv-ats-bad.md', 'Currículo pensado para ATS.', { source: 'Currículo em Markdown.' });
 assert.equal(r.status, 1, r.stdout + r.stderr);
 
+// 13c. Siglas mistas (K8s, S3, EC2, ES6, E2E, B2B), ATS +"rastreamento de candidatos", 'iu'->'u' para OS vs "os sistemas"
+r = run('sigla-k8s-bad.md', 'Deploy em K8s no cluster.', { source: 'Deploy em Docker.' });
+assert.equal(r.status, 1, r.stdout + r.stderr);
+assert.ok(r.json.violations.some((v) => v.text === 'K8s'), JSON.stringify(r.json));
+
+r = run('sigla-k8s-ok.md', 'Deploy em K8s no cluster.', { source: 'Cluster K8s em produção.' });
+assert.equal(r.status, 0, r.stdout + r.stderr);
+
+r = run('siglas-mistas-ok.md', 'Uso S3, EC2, ES6, E2E e B2B.', { source: 'Arquitetura com S3, EC2, ES6, testes E2E e modelo B2B.' });
+assert.equal(r.status, 0, r.stdout + r.stderr);
+
+r = run('ruido-versoes-datas.md', 'Versão v1.0 e v0.2 em 2026 com 2kg e 50MB.', { source: 'Texto genérico.' });
+assert.equal(r.status, 0, r.stdout + r.stderr);
+assert.equal(r.json.checked, 0, JSON.stringify(r.json));
+
+r = run('equiv-ats-candidatos-ok.md', 'Otimizado para ATS.', { source: 'Sistema de rastreamento de candidatos.' });
+assert.equal(r.status, 0, r.stdout + r.stderr);
+
+r = run('sigla-os-case-sensitive-bad.md', 'Suporte a OS variado.', { source: 'Testamos os sistemas no servidor.' });
+assert.equal(r.status, 1, r.stdout + r.stderr);
+assert.ok(r.json.violations.some((v) => v.text === 'OS'), JSON.stringify(r.json));
+
 // 14. Multiplicador "2x" sem fonte falha; com fonte passa
 r = run('mult-bad.md', 'API 2x mais rápida.', { source: 'API rápida.' });
 assert.equal(r.status, 1);

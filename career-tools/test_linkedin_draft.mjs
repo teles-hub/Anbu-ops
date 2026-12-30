@@ -54,6 +54,12 @@ try {
     { label: 'telefone', value: ['11', '99999', '8888'].join(' '), card: { kind: 'flow', content: ['Ligar', '11', '99999', '8888'].join(' ') } },
     { label: 'CPF', value: ['123', '456', '789-09'].join('.'), card: { kind: 'tree', content: ['123', '456', '789-09'].join('.') } },
     { label: 'caminho com usuário', value: ['C:', 'Users', 'fulano'].join('\\'), card: { kind: 'code', content: ['C:', 'Users', 'fulano'].join('\\') + '\\projeto' } },
+    { label: 'telefone', value: ['(11)', ['99999', '0000'].join('-')].join(' '), card: { kind: 'flow', content: ['Ligar (11)', ['99999', '0000'].join('-')].join(' ') } },
+    { label: 'telefone', value: ['11', ['99999', '0000'].join('-')].join('-'), card: { kind: 'flow', content: ['Ramal 11', ['99999', '0000'].join('-')].join('-') } },
+    { label: 'telefone', value: ['99999', '9999'].join('-'), card: { kind: 'flow', content: ['Celular', ['99999', '9999'].join('-')].join(' ') } },
+    { label: 'telefone', value: ['9999', '9999'].join('-'), card: { kind: 'flow', content: ['Fixo', ['9999', '9999'].join('-')].join(' ') } },
+    { label: 'telefone', value: ['+55', '11', ['99999', '0000'].join('-')].join(' '), card: { kind: 'flow', content: ['Ligar +55', '11', ['99999', '0000'].join('-')].join(' ') } },
+    { label: 'CPF', value: ['123', '456', '78909'].join(''), card: { kind: 'tree', content: ['ID', ['123', '456', '78909'].join(''), 'no sistema'].join(' ') } },
   ];
   for (const item of cases) {
     const input = writeJson('pii.json', { title: 'Teste', cards: [item.card] });
@@ -64,6 +70,21 @@ try {
     const output = result.stdout + result.stderr;
     assert.ok(output.includes(item.label), `${item.label}: erro deve citar o tipo`);
     assert.ok(!output.includes(item.value), `${item.label}: valor não pode ser ecoado`);
+  }
+
+  // 2b. Não-bloqueios: corrido de 8 dígitos, CPF repetido e CPF com DV inválido passam.
+  const allowed = [
+    { label: 'corrido-8-digitos', content: ['Batch', ['2026', '1229'].join(''), 'concluído.'].join(' ') },
+    { label: 'cpf-repetido', content: ['Protocolo', '1'.repeat(11), 'arquivado.'].join(' ') },
+    { label: 'cpf-dv-invalido', content: ['Nota fiscal', ['123', '456', '78900'].join(''), 'registrada.'].join(' ') },
+    { label: 'cpf-formatado-repetido', content: ['Coluna', [['111', '111', '111'].join('.'), '11'].join('-'), 'somada.'].join(' ') },
+  ];
+  for (const item of allowed) {
+    const input = writeJson('allow.json', { title: 'Teste', cards: [{ kind: 'flow', content: item.content }] });
+    const out = join(dir, 'allow-out.html');
+    result = run(['--input', input, '-o', out]);
+    assert.equal(result.status, 0, `${item.label}: esperado exit 0`);
+    assert.ok(existsSync(out), `${item.label}: arquivo deve ser criado`);
   }
 
   // 3. Validação de entrada e argumentos.

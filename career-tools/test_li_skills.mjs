@@ -77,6 +77,30 @@ try {
   const detCv2 = JSON.parse(runPy([join(root, 'skills', 'li-human', 'detect.py'), randDetectFile, '--cv', '--json']).stdout);
   assert.ok(detCv2.checks.VOICE.score < detCv.checks.VOICE.score, 'tríade real de palavras comuns continua tell no modo --cv');
 
+  // 3b-2. --cv: tríades de stack minúsculas não são tell; modo padrão continua estrito
+  const stackText = 'Stack atual: python, sql e git no dia a dia. Automação com java, spring e docker nas rotinas de deploy. '
+    + 'Front com html, css e js nas telas internas. Versionamento, testes e integração contínua no repositório privado.';
+  const stackFile = join(tmp, 'stack-detect.txt');
+  writeFileSync(stackFile, stackText, 'utf8');
+  const stackDefault = JSON.parse(runPy([join(root, 'skills', 'li-human', 'detect.py'), stackFile, '--json']).stdout);
+  const stackCv = JSON.parse(runPy([join(root, 'skills', 'li-human', 'detect.py'), stackFile, '--cv', '--json']).stdout);
+  assert.ok(stackDefault.checks.VOICE.score < 55, 'sem --cv as tríades contam como tell');
+  assert.ok(stackCv.checks.VOICE.score >= 55, '--cv não deve penalizar listas técnicas minúsculas');
+
+  // 3b-3. Determinístico sem --cv: BURST/SPEC bons, 0 pronomes de 1ª pessoa
+  const neutro = 'O time da Contabilize fechou o relatório de março em 3 dias. Ficou pronto agora. '
+    + 'A fila de chamados caiu de 120 para 40 em duas semanas, sem retrabalho. Sem bug novo. '
+    + 'O cliente da Vila Prudente aprovou o orçamento de R$ 12 mil na reunião de sexta. Duas entregas seguidas.';
+  const neutroFile = join(tmp, 'neutro-detect.txt');
+  writeFileSync(neutroFile, neutro, 'utf8');
+  const neutroDet = JSON.parse(runPy([join(root, 'skills', 'li-human', 'detect.py'), neutroFile, '--json']).stdout);
+  assert.equal(neutroDet.checks.BURSTINESS.score, 91.9);
+  assert.equal(neutroDet.checks.SPECIFICITY.score, 100.0);
+  assert.equal(neutroDet.checks.VOICE.score, 60.0, '0 pronomes e 0 tells sem --cv → VOICE 60');
+  assert.equal(neutroDet.human_score, 78.2);
+  assert.equal(neutroDet.verdict, 'PASS');
+  console.log('detect sem --cv (neutro): VOICE=' + neutroDet.checks.VOICE.score + ' nota=' + neutroDet.human_score + ' ' + neutroDet.verdict);
+
   // 3c. humanize.py grava LF mesmo no Windows
   const hIn = join(tmp, 'lf-in.txt');
   const hOut = join(tmp, 'lf-out.txt');

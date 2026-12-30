@@ -2,7 +2,7 @@
 
 [![Node.js 22](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![License: MIT](https://img.shields.io/badge/License-MIT-0A7F42?logo=opensourceinitiative&logoColor=white)](LICENSE) [![CI](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml)
 
-[![Version](https://img.shields.io/badge/Version-0.2.0-2563EB)](#status-e-roadmap) [![Status](https://img.shields.io/badge/Status-In%20Development-yellow)](#status-e-roadmap) ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Ubuntu-0078D6?logo=windows&logoColor=white)
+[![Version](https://img.shields.io/badge/Version-0.2.3-2563EB)](#status-e-roadmap) [![Status](https://img.shields.io/badge/Status-In%20Development-yellow)](#status-e-roadmap) ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Ubuntu-0078D6?logo=windows&logoColor=white)
 
 ## Visão geral
 
@@ -16,12 +16,14 @@ O projeto é local-first, sem dependências npm, sem scraping autenticado e sem 
 
 | Ferramenta | Função |
 |---|---|
-| `job-search.mjs` | Pesquisa e importação local de JSON, JSONL, RSS 2.0, Atom 1.0 e HTML salvo; rede pública HTTPS opt-in com `--allow-network`; separa `approved`/`flagged`; flags `--history` e `--record-seen`; `--limit` ajustável no CLI. |
+| `job-search.mjs` | Pesquisa e importação local de JSON, JSONL, RSS 2.0, Atom 1.0 e HTML salvo de página de vaga (JSON-LD `JobPosting`); rede pública HTTPS opt-in com `--allow-network`; separa `approved`/`flagged`; flags `--history` e `--record-seen`; `--limit` ajustável no CLI. |
 | `job-history.mjs` | Histórico local em JSONL (`career-data/vagas-historico.local.jsonl`) com dedupe, TTL de 60 dias para `vista`/`descartada`, `inscrita` sem expiração, `--force-status` e escrita atômica `0o600` em POSIX. |
 | `posting-guard.mjs` | Examina texto e HTML em busca de caracteres invisíveis, marcações suspeitas e instruções embutidas; `exit 0` segue e `exit 3` exige revisão humana. |
 | `check-facts-ptbr.mjs` | Valida números, cargas horárias e siglas contra as fontes do perfil depois da humanização. |
 | `commute-class.mjs` | Classifica o trajeto conforme as regras locais configuradas pelo usuário. |
-| `skills/li-human/` | Humaniza o rascunho em português brasileiro com o léxico local. |
+| `skills/li-human/` | Humaniza o rascunho em português brasileiro com o léxico local; `detect.py --cv` avalia currículos sem exigir voz de 1ª pessoa. |
+| `finalize-cv.mjs` | Pipeline único check-facts → renderização local → leak-scan com saída JSON enxuta e sem ecoar conteúdo. |
+| `linkedin-draft.mjs` | Gera rascunho visual HTML do post em `output/` a partir de JSON local (1–3 cards), com guarda de PII que bloqueia a geração. |
 | `render-cv-local.mjs` | Insere telefone e e-mail somente no arquivo final renderizado; grava em arquivo por padrão e exige `--stdout` explícito para imprimir. |
 | `sync-agents.mjs` e `leak-scan.mjs` | Geram pontes de agentes a partir de `AGENTS.md` e procuram possíveis dados pessoais ou credenciais em arquivos compartilháveis e no stage do Git. |
 
@@ -85,7 +87,7 @@ Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECUR
 
 ## Status e roadmap
 
-**Versão:** `0.2.0` · **Status:** `In Development`.
+**Versão:** `0.2.3` · **Status:** `In Development`.
 
 | Item | Status | Observação |
 |---|---|---|
@@ -99,7 +101,7 @@ Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECUR
 
 ## Desenvolvimento, testes e licença
 
-Rode as 10 suítes e o scanner com Node.js 22 e Python 3.12:
+Rode as 12 suítes e o scanner com Node.js 22 e Python 3.12:
 
 ```sh
 node career-tools/test_check_facts_ptbr.mjs
@@ -112,10 +114,12 @@ node career-tools/test_li_skills.mjs
 node career-tools/test_sync_agents.mjs
 node career-tools/test_job_search.mjs
 node career-tools/test_job_history.mjs
+node career-tools/test_finalize_cv.mjs
+node career-tools/test_linkedin_draft.mjs
 node career-tools/leak-scan.mjs --json
 ```
 
-O CI executa as 10 suítes em Ubuntu e Windows (incluindo `test_job_search.mjs` com 49 testes e `test_job_history.mjs` com 12 testes). O teste `unreadable-file` (`chmod 000`) roda no CI Ubuntu e é pulado em Windows/root. Avisos do `leak-scan.mjs` exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução. `AGENTS.md` é a fonte única de instruções dos agentes; `sync-agents.mjs` gera as pontes, e o OpenCode expõe uma única skill chamada `anbu-ops`.
+O CI executa as 12 suítes em Ubuntu e Windows (incluindo `test_job_search.mjs` com 49 testes e `test_job_history.mjs` com 12 testes). O teste `unreadable-file` (`chmod 000`) roda no CI Ubuntu e é pulado em Windows/root. Avisos do `leak-scan.mjs` exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução. `AGENTS.md` é a fonte única de instruções dos agentes; `sync-agents.mjs` gera as pontes, e o OpenCode expõe uma única skill chamada `anbu-ops`.
 
 Estrutura: `career-tools/` (scripts, validações e testes), `skills/` (fluxos internos de apoio), `.opencode/` (skill do OpenCode), `examples/` (fixtures sintéticos usados pelos testes), `third_party/` (núcleo mínimo de referência com 90 arquivos rastreados e licenças preservadas) e `AGENTS.md` (fonte única para agentes). Em `docs/`: [SEGURANCA.md](docs/SEGURANCA.md), [SECURITY.md](docs/SECURITY.md), [FASE3-PESQUISA-VAGAS.md](docs/FASE3-PESQUISA-VAGAS.md), [PDF-FASE5.md](docs/PDF-FASE5.md), [opencode-permissions.md](docs/opencode-permissions.md) e [referencias/career-ops-pdf.md](docs/referencias/career-ops-pdf.md).
 
