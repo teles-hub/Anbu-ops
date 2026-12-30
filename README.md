@@ -92,11 +92,14 @@ Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECUR
 | Item | Status | Observação |
 |---|---|---|
 | Base local (Fases 1–2) | Implementado | `posting-guard`, `check-facts-ptbr`, `li-human`, `commute-class`, `render-cv-local`, `sync-agents`, `leak-scan` e `setup`. |
-| Fase 3A — pesquisa pública de vagas | Implementado | `job-search.mjs` offline-first, guardas de privacidade/SSRF/`posting-guard` e 49 testes. |
+| Fase 3A — pesquisa pública de vagas | Implementado | `job-search.mjs` offline-first, guardas de privacidade/SSRF/`posting-guard` e 52 testes. |
 | Fase 3B — histórico e orquestração local | Implementado (`0.2.0`) | `job-history.mjs` com dedupe, TTL, `inscrita` sem expiração, `--force-status` e 12 testes; orquestração em `AGENTS.md`. |
+| v0.2.1 — HTML intake, `finalize-cv` e `--cv` | Implementado | Ingestão de HTML único/JSON-LD no `job-search.mjs`, wrapper `finalize-cv.mjs`, modo `--cv` em `detect.py` e ajustes PT-BR (`check-facts-ptbr.mjs`/`posting-guard.mjs`). |
+| v0.2.2 — módulo LinkedIn build-in-public | Implementado | `linkedin-draft.mjs`, `templates/linkedin-playbook.md`, `templates/linkedin-refs.example.md` e `templates/linkedin-visual-draft.html`. |
+| v0.2.3 — siglas/ATS, voz e modalidade | Implementado | Siglas alfanuméricas/ATS em `check-facts-ptbr.mjs`, telefone e CPF mod-11 em `linkedin-draft.mjs`, `REPORT_VERBS`/teto de `VOICE` em `detect.py`, `modalitySource`/`modalityHints` em `job-search-parse.mjs` e âncora `/third_party/career-ops/examples/` no `.gitignore`. |
 | Permissões do OpenCode e execução sem Python | Parcial | Exemplo opcional em `docs/opencode-permissions.md`; humanizador e utilitários Python exigem Python 3.12. |
 | `leak-scan` e `pdf_engine` | Parcial | O scanner não lê binários e `--history` é opcional; `pdf_engine` é apenas metadado (padrão `nenhum`). |
-| Fase 4 — validação ponta a ponta em vaga real | Planejado | Próxima etapa após a Fase 3 (3A + 3B); ainda não executada. |
+| Fase 4 — validação ponta a ponta em vaga real | Planejado | Validação ponta a ponta em vaga real; ainda pendente de fechamento formal antes/junto da Fase 5. |
 | Fase 5 — compilador PDF local zero-npm | Planejado | Especificação em [PDF-FASE5.md](docs/PDF-FASE5.md); fora do estado atual. |
 
 ## Desenvolvimento, testes e licença
@@ -119,7 +122,7 @@ node career-tools/test_linkedin_draft.mjs
 node career-tools/leak-scan.mjs --json
 ```
 
-O CI executa as 12 suítes em Ubuntu e Windows (incluindo `test_job_search.mjs` com 49 testes e `test_job_history.mjs` com 12 testes). O teste `unreadable-file` (`chmod 000`) roda no CI Ubuntu e é pulado em Windows/root. Avisos do `leak-scan.mjs` exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução. `AGENTS.md` é a fonte única de instruções dos agentes; `sync-agents.mjs` gera as pontes, e o OpenCode expõe uma única skill chamada `anbu-ops`.
+O CI executa as 12 suítes em Ubuntu e Windows (incluindo `test_job_search.mjs` com 52 testes e `test_job_history.mjs` com 12 testes). O teste `unreadable-file` (`chmod 000`) roda no CI Ubuntu e é pulado em Windows/root. Avisos do `leak-scan.mjs` exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução. `AGENTS.md` é a fonte única de instruções dos agentes; `sync-agents.mjs` gera as pontes, e o OpenCode expõe uma única skill chamada `anbu-ops`.
 
 Estrutura: `career-tools/` (scripts, validações e testes), `skills/` (fluxos internos de apoio), `.opencode/` (skill do OpenCode), `examples/` (fixtures sintéticos usados pelos testes), `third_party/` (núcleo mínimo de referência com 90 arquivos rastreados e licenças preservadas) e `AGENTS.md` (fonte única para agentes). Em `docs/`: [SEGURANCA.md](docs/SEGURANCA.md), [SECURITY.md](docs/SECURITY.md), [FASE3-PESQUISA-VAGAS.md](docs/FASE3-PESQUISA-VAGAS.md), [PDF-FASE5.md](docs/PDF-FASE5.md), [opencode-permissions.md](docs/opencode-permissions.md) e [referencias/career-ops-pdf.md](docs/referencias/career-ops-pdf.md).
 
