@@ -19,7 +19,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve, win32 as win32Path } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { decide, NIGHTLY_ALLOWED_TASKS } from './autonomy-policy.mjs';
@@ -547,15 +547,27 @@ export function buildSchedulePlan(custom = {}) {
   return mergeSchedule(DEFAULT_SCHEDULE, custom);
 }
 
-function scheduleScriptToken() {
-  const home = homedir();
-  const rel = relative(home, REPO_ROOT);
-  if (rel && !rel.startsWith('..') && !isAbsolute(rel)) return join('%USERPROFILE%', rel, 'career-tools', 'nightly-run.mjs');
-  return join('<repo>', 'career-tools', 'nightly-run.mjs');
+const platformPathApi = { isAbsolute, join, relative, resolve };
+
+export function isPathInsideHome(target, home, pathApi = platformPathApi) {
+  const rel = pathApi.relative(pathApi.resolve(home), pathApi.resolve(target));
+  const normalized = rel.replace(/\\/g, '/');
+  return normalized !== ''
+    && !pathApi.isAbsolute(rel)
+    && normalized !== '..'
+    && !normalized.startsWith('../');
 }
 
-export function renderScheduleCommand(schedule = DEFAULT_SCHEDULE) {
-  const script = scheduleScriptToken();
+export function scheduleScriptToken({ home = homedir(), repoRoot = REPO_ROOT, pathApi = win32Path } = {}) {
+  if (isPathInsideHome(repoRoot, home, pathApi)) {
+    const rel = pathApi.relative(pathApi.resolve(home), pathApi.resolve(repoRoot)).replace(/\\/g, '/');
+    return pathApi.join('%USERPROFILE%', ...rel.split('/'), 'career-tools', 'nightly-run.mjs');
+  }
+  return pathApi.join('<repo>', 'career-tools', 'nightly-run.mjs');
+}
+
+export function renderScheduleCommand(schedule = DEFAULT_SCHEDULE, options = {}) {
+  const script = options.scriptToken || scheduleScriptToken(options);
   const tasks = schedule.tasks.map((task) => `--task ${task}`).join(' ');
   const frequency = schedule.frequency === 'weekly' ? 'WEEKLY' : 'DAILY';
   return `schtasks /Create /TN "AnbuOpsNightly" /TR "node \\"${script}\\" --run ${tasks}" /SC ${frequency} /ST ${schedule.at} /F`;

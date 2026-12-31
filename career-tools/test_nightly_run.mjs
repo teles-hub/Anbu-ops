@@ -13,8 +13,8 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { decide } from './autonomy-policy.mjs';
@@ -23,9 +23,11 @@ import {
   buildSchedulePlan,
   collectMissingConfigKeys,
   evaluateLeakScanResult,
+  isPathInsideHome,
   redactForLog,
   releaseLock,
   renderScheduleCommand,
+  scheduleScriptToken,
   runNightly,
   terminateChildTree,
   writeJsonAtomic,
@@ -233,11 +235,40 @@ try {
   const schedule = buildSchedulePlan();
   assert.equal(schedule.enabled, false);
   assert.equal(schedule.maxConcurrency, 1);
+  const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const command = renderScheduleCommand(schedule);
   assert.match(command, /schtasks/);
   assert.match(command, /--run/);
-  assert.match(command, /%USERPROFILE%/);
+  const insideHome = isPathInsideHome(repoRoot, homedir());
+  assert.match(command, insideHome ? /%USERPROFILE%/ : /<repo>/);
+  assert.match(command, /(?:%USERPROFILE%|<repo>)(?:[\\/][^"\\/]+)*[\\/]career-tools[\\/]nightly-run\.mjs/);
   assert.doesNotMatch(command, /C:\\Users/);
+  assert.equal((command.match(/\\"/g) || []).length, 2);
+
+  // Regressão determinística: home dentro do perfil e repositório em outro drive.
+  const insideToken = scheduleScriptToken({
+    home: 'C:\\Users\\demo',
+    repoRoot: 'C:\\Users\\demo\\Anbu-ops',
+    pathApi: win32,
+  });
+  assert.equal(insideToken, win32.join('%USERPROFILE%', 'Anbu-ops', 'career-tools', 'nightly-run.mjs'));
+  const insideCommand = renderScheduleCommand(schedule, { scriptToken: insideToken });
+  assert.match(insideCommand, /node \\"%USERPROFILE%\\Anbu-ops\\career-tools\\nightly-run\.mjs\\"/);
+  assert.equal((insideCommand.match(/\\"/g) || []).length, 2);
+  assert.doesNotMatch(insideCommand, /C:\\Users/);
+
+  const outsideToken = scheduleScriptToken({
+    home: 'C:\\Users\\demo',
+    repoRoot: 'D:\\a\\Anbu-ops\\Anbu-ops',
+    pathApi: win32,
+  });
+  assert.equal(outsideToken, win32.join('<repo>', 'career-tools', 'nightly-run.mjs'));
+  const outsideCommand = renderScheduleCommand(schedule, { scriptToken: outsideToken });
+  assert.match(outsideCommand, /node \\"<repo>\\career-tools\\nightly-run\.mjs\\"/);
+  assert.match(outsideCommand, /<repo>\\career-tools\\nightly-run\.mjs/);
+  assert.doesNotMatch(outsideCommand, /<repo>\\"career-tools/);
+  assert.equal((outsideCommand.match(/\\"/g) || []).length, 2);
+  assert.doesNotMatch(outsideCommand, /C:\\Users/);
 
   const scriptPath = resolve(dirname(fileURLToPath(import.meta.url)), 'nightly-run.mjs');
   const cli = spawnSync(process.execPath, [scriptPath, '--print-schedule', '--json'], { encoding: 'utf8' });
