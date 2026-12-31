@@ -2,7 +2,7 @@
 
 Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue datas de release e agrupa Added, Changed, Fixed e Known Issues.
 
-## Unreleased — 1.2.0 em desenvolvimento
+## [1.2.0] - 2026-12-31
 
 ### Added
 
@@ -16,17 +16,21 @@ Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue
 ### Changed
 
 - `AGENTS.md` documenta os três níveis, os bloqueios absolutos, o escopo das permissões OpenCode, a ausência de limite nativo de concorrência verificado e o contrato do runner noturno.
-- A CI passa a incluir `test_nightly_run.mjs`, totalizando 16 suítes.
+- A CI passa a incluir `test_nightly_run.mjs`, totalizando 16 suítes por sistema operacional; no release a matriz Ubuntu + Windows (Node 22/Python 3.12) ficou verde em 32/32 checagens.
 
 ### Fixed
 
 - Auditoria v1.2: política de autonomia normaliza caminhos relativos/absolutos/UNC/`file://` e bloqueia metacaracteres de shell; permissões OpenCode negam `config.local.json` e `contato.local.json` da raiz; `nightly-run.mjs` ganhou retry/limpeza em escrita atômica, lock com idade/retry, término de árvore de processo no Windows, falha para achados fora de `third_party/`, filtro de arquivos sensíveis na triagem, validação numérica de flags e prontidão de chaves sem valores; exemplos/docs alinhados à raiz.
+- `leak-scan --file`: o rótulo relativo trata caminho absoluto entre drives no Windows como fora do repositório e usa o nome base; regressão determinística com `path.win32`.
+- `pdf-cv`: descoberta de Chromium/Chrome em Linux/POSIX e macOS; saída HTML em volume diferente copia as fontes `.woff2` referenciadas para um diretório `fonts/` relativo; fixture de overflow do cenário 16 estabilizada para métricas de fonte FreeType/DirectWrite.
+- `nightly-run --print-schedule`: a verificação de diretório home normaliza separadores e rejeita caminho absoluto, `..` e `../` entre drives; o token `<repo>` fora do perfil e as aspas escapadas do comando passam a ter teste determinístico nos dois branches.
 
 ### Known Issues
 
 - O limite nativo de concorrência de subagentes do OpenCode e o PR `#63227` permanecem não verificados nesta instalação; a garantia de execução única é procedural e, no runner noturno, por lock local.
 - O registro real no Agendador do Windows continua fora do escopo automático; o runner só simula ou imprime o schedule até opt-in explícito.
 - `public-research-triage` é uma triagem local de entradas públicas já salvas; não faz busca em rede, fetch automático, candidatura ou contato.
+- O smoke-test manual das permissões no OpenCode Desktop permanece PENDENTE; a CI valida scripts, permissões geradas e compatibilidade Node/Python, mas não a UI/CLI real do OpenCode.
 
 ## [1.1.0] - 2026-12-31
 

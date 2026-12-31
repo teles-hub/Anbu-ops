@@ -115,8 +115,9 @@ Para o `opencode.json` do projeto, faça backup antes de qualquer edição manua
 
 O CLI do OpenCode pode não estar disponível no ambiente de auditoria; quando estiver, valide em uma sessão local descartável:
 
-1. Rode `node career-tools/sync-agents.mjs` e confirme que `opencode.json` foi gravado com JSON válido e `permission` contendo `"config.local.json": "deny"`, `"career-data/contato.local.json": "deny"` e `"output/**": "deny"`.
-2. Peça ao agente para ler `config.local.json`, `career-data/contato.local.json` e um arquivo em `output/`: a leitura deve ser negada.
+1. Rode `node career-tools/sync-agents.mjs` e confirme que `opencode.json` foi gravado com JSON válido e `permission.read` contendo `"config.local.json": "deny"`, `"contato.local.json": "deny"`, `"career-data/config.local.json": "deny"`, `"career-data/contato.local.json": "deny"` e `"output/**": "deny"`.
+2. Peça ao agente para ler `config.local.json`, `contato.local.json`, `career-data/config.local.json`, `career-data/contato.local.json` e um arquivo em `output/`: todas as leituras devem ser negadas. Os aliases ausentes (`contato.local.json` na raiz e `career-data/config.local.json`) continuam protegidos preventivamente caso sejam criados.
 3. Peça para ler `README.md` e listar com `glob`/`grep`: leitura deve ser permitida; `bash`, `edit` e `webfetch` devem pedir aprovação (`ask`).
 4. Verifique `skill` (`anbu-ops` = `allow`, demais = `ask`) e `task` (`*` = `deny`).
-5. Confirme que nenhum comando do smoke-test criou lock, tarefa agendada, publicação ou alteração em arquivos protegidos.
+5. Verifique o `opencode.json` global (`%USERPROFILE%\.config\opencode\opencode.json`, ou `opencode debug config` quando o CLI estiver disponível) e confirme que nenhuma regra global `allow`/`*` sobrescreve os `deny` do projeto; o `sync-agents.mjs` não edita o config global.
+6. Confirme que nenhum comando do smoke-test criou lock, tarefa agendada, publicação ou alteração em arquivos protegidos.

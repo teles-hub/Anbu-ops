@@ -2,13 +2,13 @@
 
 [![Node.js 22](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![License: MIT](https://img.shields.io/badge/License-MIT-0A7F42?logo=opensourceinitiative&logoColor=white)](LICENSE) [![CI](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml)
 
-[![Version](https://img.shields.io/badge/Version-1.1.0-16A34A)](#status-e-roadmap) [![Status](https://img.shields.io/badge/Status-stable-brightgreen)](#status-e-roadmap) ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Ubuntu-0078D6?logo=windows&logoColor=white)
+[![Version](https://img.shields.io/badge/Version-1.2.0-16A34A)](#status-e-roadmap) [![Status](https://img.shields.io/badge/Status-stable-brightgreen)](#status-e-roadmap) ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Ubuntu-0078D6?logo=windows&logoColor=white)
 
 ## Visão geral
 
 Candidaturas em tecnologia envolvem triagem repetitiva de vagas e cuidado com dados pessoais. O Anbu-ops reúne scripts locais e instruções para agentes de IA para levar uma vaga pública até um currículo final (Markdown ou PDF A4 local), revisado e com o contato injetado apenas na etapa final local. O fluxo combina pesquisa/importação offline por padrão, `posting-guard`, histórico local de vagas, classificação de trajeto, humanização, checagem de fatos, varredura de vazamentos e compilação PDF local zero-npm — com checkpoint humano antes de gerar o currículo e candidatura sempre manual.
 
-O projeto é local-first, sem dependências npm, sem scraping autenticado e sem candidatura automática. A versão estável `1.1.0` consolida endurecimento operacional: banca sequencial, guards de busca/anti-bot, merge seguro de config, resolução Python/PDF, alertas de horário, histórico com motivo, scan de arquivo único e CI com 13 suítes; o histórico anterior permanece nas tags `v0.2.3`, `v0.3.0` e `v1.0.0`. A linha `1.2.0` está em desenvolvimento na branch `feat/v1.2-autonomy`, com política determinística de autonomia, permissões OpenCode sincronizadas e runner noturno restrito com lock, timeouts, logs e schedule apenas impresso/simulado.
+O projeto é local-first, sem dependências npm, sem scraping autenticado e sem candidatura automática. A versão estável `1.2.0` (tag `v1.2.0`, 2026-12-31) consolida autonomia em três níveis, permissões OpenCode sincronizadas e runner noturno restrito; a CI matricial Ubuntu + Windows executa 16 suítes por SO (32/32 checks) no Node 22 e Python 3.12. O endurecimento operacional da `1.1.0` e o histórico anterior permanecem documentados; as tags antigas `v0.2.3`, `v0.3.0`, `v1.0.0` e `v1.1.0` estão preservadas.
 
 **[English](README-EN.md)** · **[Segurança e privacidade](docs/SEGURANCA.md)** · **[Licença](LICENSE)**
 
@@ -55,7 +55,7 @@ py -3 -m pip install pypdf
 $env:ANBU_PYTHON = (py -3 -c "import sys; print(sys.executable)")
 ```
 
-As pontes geradas pelo `sync-agents.mjs` são ignoradas pelo Git; rode-o novamente após editar `AGENTS.md`. `node career-tools/sync-agents.mjs --check` apenas verifica as pontes sem sobrescrever arquivos (usado pelo CI). O `setup.mjs` coleta telefone e e-mail com entrada oculta somente em terminal interativo (sem TTY, a coleta é ignorada) e grava `config.local.json` e `career-data/contato.local.json`, ambos fora do Git. Por padrão, o `setup.mjs` faz merge do `config.local.json` e preserva chaves manuais; use `node career-tools/setup.mjs --reset-config` apenas quando quiser substituir o arquivo completo (ainda assim, faça backup antes). As demais suítes e o `leak-scan.mjs` estão em [Desenvolvimento, testes e licença](#desenvolvimento-testes-e-licença).
+As pontes geradas pelo `sync-agents.mjs` são ignoradas pelo Git; rode-o novamente após editar `AGENTS.md`. `node career-tools/sync-agents.mjs --check` apenas verifica as pontes sem sobrescrever arquivos (usado pelo CI). O `setup.mjs` coleta telefone e e-mail com entrada oculta somente em terminal interativo (sem TTY, a coleta é ignorada) e grava `config.local.json` na raiz e `career-data/contato.local.json` (contato real), ambos fora do Git. As regras do OpenCode também protegem `contato.local.json` na raiz e o alias legado `career-data/config.local.json`. Por padrão, o `setup.mjs` faz merge do `config.local.json` e preserva chaves manuais; use `node career-tools/setup.mjs --reset-config` apenas quando quiser substituir o arquivo completo (ainda assim, faça backup antes). As demais suítes e o `leak-scan.mjs` estão em [Desenvolvimento, testes e licença](#desenvolvimento-testes-e-licença).
 
 O projeto não faz scraping autenticado (login, cookies ou contorno de anti-bot). Portais como LinkedIn, CIEE e Nube podem exigir login, cookie ou anti-bot; não há bypass. Nesses casos, pare no login/429 e use texto/HTML público salvo manualmente em `career-data/vagas-manuais/` (ignorado pelo Git), com `job-search.mjs --input`, `posting-guard --in` e `commute-class --in`. Coletores externos opcionais, como `Reach`, ficam fora do repositório e entram apenas via `--input`; o contrato está em [`docs/FASE3-PESQUISA-VAGAS.md`](docs/FASE3-PESQUISA-VAGAS.md).
 
@@ -119,7 +119,7 @@ O Anbu-ops é local-first, mas não é uma barreira de isolamento contra o siste
 
 Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECURITY.md) (limites dos agentes, entrada oculta do setup e scanner), [FASE3-PESQUISA-VAGAS.md](docs/FASE3-PESQUISA-VAGAS.md) (SSRF, parsing, histórico e contrato `--input`), [PDF-FASE5.md](docs/PDF-FASE5.md) (PDF local) e [opencode-permissions.md](docs/opencode-permissions.md) (contrato de permissões do OpenCode).
 
-## Autonomia e permissões (v1.2 em desenvolvimento)
+## Autonomia e permissões (v1.2.0)
 
 A v1.2 separa política executável de instruções em prosa. O `autonomy-policy.mjs` responde `allow`, `ask` ou `deny` para três níveis:
 
@@ -129,7 +129,7 @@ A v1.2 separa política executável de instruções em prosa. O `autonomy-policy
 | 2 — Supervisionado | Testes, guards, leak-scan e dados operacionais | Config, exclusões, externas sensíveis e irreversíveis continuam `ask`. |
 | 3 — Autônomo restrito | Rotina noturna allowlistada, checks e resumos em `career-data/runtime/` | Sem candidatura, publicação, mensagem, alteração de dados protegidos/output ou comando arbitrário. |
 
-Bloqueios absolutos: exposição de PII/segredos, `config.local.json`, `contato.local.json`, `output/`, `.env`, candidaturas/publicações/mensagens automáticas e registro real no Agendador do Windows sem opt-in. O `sync-agents.mjs` grava o objeto `permission` no `opencode.json` do projeto (ignorado pelo Git) usando `opencode-permissions.mjs`; o config global do OpenCode não é modificado. Não há limite nativo de concorrência de subagentes verificado nesta instalação, então a regra continua sendo uma sessão/subagente por vez e o runner noturno usa lock local com concorrência máxima 1.
+Bloqueios absolutos: exposição de PII/segredos, `config.local.json` e `contato.local.json` na raiz, `career-data/config.local.json` (alias legado de config), `career-data/contato.local.json` (contato real), `output/`, `.env`, candidaturas/publicações/mensagens automáticas e registro real no Agendador do Windows sem opt-in. O `sync-agents.mjs` grava o objeto `permission` no `opencode.json` do projeto (ignorado pelo Git) usando `opencode-permissions.mjs`; o config global do OpenCode não é modificado. Não há limite nativo de concorrência de subagentes verificado nesta instalação, então a regra continua sendo uma sessão/subagente por vez e o runner noturno usa lock local com concorrência máxima 1.
 
 ### Runner noturno local
 
@@ -141,18 +141,20 @@ node career-tools/nightly-run.mjs --run --task leak-scan --task runtime-summary
 node career-tools/nightly-run.mjs --print-schedule
 ```
 
-Tarefas allowlistadas: `tests`, `leak-scan`, `runtime-summary` e `public-research-triage`. Lock, logs JSONL e resumos JSON/Markdown ficam em `career-data/runtime/`, diretório ignorado pelo Git. O lock recusa uma segunda execução e remove apenas lock órfão com PID morto; timeouts encerram o filho e registram `timeout`; SIGINT/SIGTERM registram `interrupted`. A triagem pública local lê apenas entradas já salvas em `career-data/runtime/research-inbox/` (ou `--research-dir`), não busca rede, não aplica vagas e não envia mensagens. `--print-schedule` imprime um modelo `schtasks` com `%USERPROFILE%`, mas não registra tarefa no Windows.
+Tarefas allowlistadas: `tests`, `leak-scan`, `runtime-summary` e `public-research-triage`. Lock, logs JSONL e resumos JSON/Markdown ficam em `career-data/runtime/`, diretório ignorado pelo Git. O lock recusa uma segunda execução e remove apenas lock órfão com PID morto; timeouts encerram o filho e registram `timeout`; SIGINT/SIGTERM registram `interrupted`. A triagem pública local lê apenas entradas já salvas em `career-data/runtime/research-inbox/` (ou `--research-dir`), não busca rede, não aplica vagas e não envia mensagens. `--print-schedule` imprime um modelo `schtasks` com `%USERPROFILE%`, mas não registra tarefa no Windows. Se o usuário optar por registrar a tarefa manualmente, execute o comando `schtasks` com `%USERPROFILE%` no **cmd.exe**; no PowerShell, aspas e expansão de variáveis podem divergir. O repositório não executa `/Create` automaticamente.
 
 ## Status e roadmap
 
-**Versão estável:** `1.1.0` (release em 2026-12-31) · **Tag anterior:** `v1.0.0` (2026-12-30) · **Status:** `Stable` na tag `v1.1.0`; `1.2.0` está em desenvolvimento na branch `feat/v1.2-autonomy`.
+**Versão estável:** `1.2.0` (release em 2026-12-31) · **Tags anteriores:** `v1.1.0` (2026-12-31) e `v1.0.0` (2026-12-30) · **Status:** `Stable` na tag `v1.2.0`; CI verde 32/32 em Ubuntu + Windows (Node 22.24.0; Python 3.12.16/3.12.10).
 
-### Unreleased — 1.2.0 em desenvolvimento
+### v1.2.0 — 2026-12-31
 
 - Política determinística de três níveis em `autonomy-policy.mjs`, com testes.
 - Permissões OpenCode conservadoras geradas por `opencode-permissions.mjs` e integradas ao `sync-agents.mjs` no `opencode.json` ignorado do projeto.
 - Runner noturno restrito em `nightly-run.mjs`, com lock, timeouts, cancelamento, logs/resumos sem PII, schedule apenas impresso e testes dedicados.
-- CI preparada para 16 suítes, incluindo `test_nightly_run.mjs`.
+- CI matricial com 16 suítes por SO (32/32 checks), incluindo `test_nightly_run.mjs`, `test_autonomy.mjs` e `test_opencode_permissions.mjs`.
+- Correções de portabilidade validadas no CI: caminhos cross-drive no `leak-scan`, navegadores POSIX no `pdf-cv`, fontes HTML cross-drive e token/aspas do schedule noturno.
+- O smoke-test manual das permissões no OpenCode Desktop permanece como gate humano pós-release.
 
 ### v1.1.0 — 2026-12-31
 
@@ -172,7 +174,7 @@ Tarefas allowlistadas: `tests`, `leak-scan`, `runtime-summary` e `public-researc
 | v0.3.0 - PDF Fase 5, banca estrita e regras de busca | Implementado (checkpoint) | `pdf-cv.mjs` (`ats-1p`, presets adaptativos, fallback `pypdf`), temporários em `output/_tmp/`, banca 8 avaliadores com escala realista/2 dimensões/gaps reais, pacote 7 itens, fallback por capacidade + allowlist 3 níveis + vaga viva/higiene Top 3–5 (seção 6). |
 | v1.0.0 - Release consolidada | Implementado e validado localmente | Endurecimento de CEP/bairro no commute, intervalo/dedupe no histórico do leak-scan e verificação A4/MediaBox no PDF; 13/13 suítes verdes com Python/pypdf; E2E de PDF com dados fictícios e triagem pública com guards. |
 | v1.1.0 - Hardening e documentação | Implementado e validado localmente | Banca sequencial, anti-bot/circuit breaker, merge seguro de config, Python `py -3`, alertas de horário, motivo no histórico, leak `--file`, domínios por hostname, labels LinkedIn e CI com 13 suítes + `pypdf`. |
-| v1.2.0 - Autonomia e execução noturna | Em desenvolvimento | Política de três níveis, permissões OpenCode e runner noturno restrito implementados; falta validação final de release e decisão sobre agendamento real. |
+| v1.2.0 - Autonomia e execução noturna | Implementado e validado em CI | Política de três níveis, permissões OpenCode e runner noturno restrito; release `v1.2.0` com CI 32/32. Smoke manual do Desktop pendente; agendamento real continua opt-in manual. |
 | Permissões do OpenCode e Python | Parcialmente automatizado | `sync-agents.mjs` gera o objeto `permission` no `opencode.json` do projeto; `docs/opencode-permissions.md` documenta o contrato. Humanizador e PDF usam Python 3.12+; `ANBU_PYTHON` tem precedência, seguido de `config.python`, `py -3` no Windows e `python`/`python3`; `run-python.mjs` aceita comando composto. |
 | `leak-scan` e `pdf_engine` | Implementado com limites | `--history-range`, `--file` e dedupe histórica; o scanner não lê binários; `pdf_engine` é apenas metadado (padrão `nenhum`). |
 | LinkedIn build-in-public | Ferramenta local | Gera rascunho/HTML local com guarda de PII e remove numeração redundante do label; a publicação é manual e não foi executada na release. |
@@ -188,8 +190,10 @@ Tarefas allowlistadas: `tests`, `leak-scan`, `runtime-summary` e `public-researc
 
 ### Roadmap
 
-- `v1.2.0` — em desenvolvimento: autonomia em três níveis, permissões OpenCode sincronizadas e runner noturno restrito com lock, timeouts, logs e schedule apenas impresso/simulado.
-- `v1.1.0` — release estável atual (2026-12-31), com hardening de config/Python/commute/leak/histórico, CI completo e documentação de horários.
+- `v1.3` — **não implementado**: checagens manuais no LinkedIn, sem publicação, candidatura ou mensagem automática.
+- `v1.4` — **não implementado**: funil reverso e integração Gmail `READ-ONLY` opt-in; recomenda-se usar uma conta profissional dedicada.
+- `v1.2.0` — release estável atual (2026-12-31): autonomia em três níveis, permissões OpenCode sincronizadas e runner noturno restrito com lock, timeouts, logs e schedule apenas impresso/simulado.
+- `v1.1.0` — release anterior (2026-12-31), com hardening de config/Python/commute/leak/histórico, CI completo e documentação de horários.
 - `v1.0.0` — release anterior (2026-12-30), consolidando a linha `v0.3.x`, os guards de busca/PDF e a verificação A4.
 - `v2.0` — polimento pesado de código.
 - `v3.0` — integração nativa do agente de pesquisa.
@@ -218,7 +222,7 @@ node career-tools/test_nightly_run.mjs
 node career-tools/leak-scan.mjs --json
 ```
 
-O CI instala `pypdf` e executa as 16 suítes em Ubuntu e Windows; localmente, com Python 3.12+ e `pypdf`, o mesmo conjunto passa. O teste `unreadable-file` (`chmod 000`) roda no CI Ubuntu e é pulado em Windows/root. Avisos do `leak-scan.mjs` exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução. `AGENTS.md` é a fonte única de instruções dos agentes; `sync-agents.mjs` gera as pontes, e o OpenCode expõe uma única skill chamada `anbu-ops`.
+O CI usa Node 22 e Python 3.12, instala `pypdf` e executa as 16 suítes em Ubuntu e Windows (32/32 checks na release `v1.2.0`); localmente, com Node 22+, Python 3.12+ e `pypdf`, o mesmo conjunto passa. O teste `unreadable-file` (`chmod 000`) roda no CI Ubuntu e é pulado em Windows/root. Avisos do `leak-scan.mjs` exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução. `AGENTS.md` é a fonte única de instruções dos agentes; `sync-agents.mjs` gera as pontes, e o OpenCode expõe uma única skill chamada `anbu-ops`.
 
 Estrutura: `career-tools/` (scripts, validações e testes), `skills/` (fluxos internos de apoio), `.opencode/` (skill do OpenCode), `examples/` (fixtures sintéticos usados pelos testes), `third_party/` (núcleo mínimo de referência com licenças preservadas) e `AGENTS.md` (fonte única para agentes). Em `docs/`: [SEGURANCA.md](docs/SEGURANCA.md), [SECURITY.md](docs/SECURITY.md), [FASE3-PESQUISA-VAGAS.md](docs/FASE3-PESQUISA-VAGAS.md), [PDF-FASE5.md](docs/PDF-FASE5.md), [opencode-permissions.md](docs/opencode-permissions.md) e [referencias/career-ops-pdf.md](docs/referencias/career-ops-pdf.md).
 
