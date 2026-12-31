@@ -2,20 +2,21 @@
 
 Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue datas de release e agrupa Added, Changed, Fixed e Known Issues.
 
-## Unreleased — 1.1.0 em desenvolvimento
+## [1.1.0] - 2026-12-31
 
 ### Added
 
-- `job-history.mjs`: campo opcional `motivo` para descarte, com flags `--motivo` e `--reason`, sanitização, merge e testes.
+- `job-history.mjs`: campo opcional `motivo` para descarte, com flags `--motivo` e `--reason`, sanitização, merge, PII gate e testes.
 - `leak-scan.mjs --file <arquivo>`: varredura de arquivo único, sem walk/histórico nesse modo; ajuda documenta o custo do `--history` completo e o uso de `--history-range`.
-- `commute-class.mjs`: suporte opcional a `trajeto.horarios.aula_termina`, extração de janela de horário da vaga e alertas de sobreposição; fallback de bairro mesmo quando o prefixo do CEP é desconhecido.
-- `commute-class.mjs`: extração de CEP em JSON-LD restrita a `JobPosting` (incluindo `@graph` e arrays), ignorando `Organization` e outros nós.
-- `setup.mjs`: merge por padrão do `config.local.json`, preservando chaves extras; flag `--reset-config`/`--reset` para substituição completa.
+- `commute-class.mjs`: suporte opcional a `trajeto.horarios.aula_termina`, `trajeto.horarios.deslocamento_min` e `trajeto.horarios.saida_origem`; extrai janelas em `08h às 12h` e `13:30-19:30`, identifica turno público (`manhã`/`tarde`/`noite`) e emite alertas conservadores de sobreposição, margem curta e chegada estimada. O cálculo não inclui rota/trânsito real.
+- `commute-class.mjs`: fallback de bairro mesmo quando o prefixo do CEP é desconhecido, com selo `estimado_por_bairro`; extração de CEP em JSON-LD restrita a `JobPosting` (incluindo `@graph` e arrays), ignorando `Organization` e outros nós.
+- `setup.mjs`: merge por padrão do `config.local.json`, preservando chaves extras e fazendo merge profundo seguro de `trajeto.horarios`; flag `--reset-config`/`--reset` para substituição completa.
 - `run-python.mjs`: parser seguro de comando Python sem shell, suportando `py -3`, aspas e caminhos com espaço.
-- `pdf-cv.mjs`: `findPypdfPython()` passa a ler `config.python` após `ANBU_PYTHON`, usando o mesmo parser de comando.
-- `job-search-parse.mjs`: helper `isSameOrSubdomain()` para comparação de hostname exato ou subdomínio, com teste para falso positivo de domínios parecidos.
-- `linkedin-draft.mjs`: `normalizeCardLabel()` remove numeração redundante de cards (`1.`, `Card 2:`, etc.) sem apagar números relevantes como `10 dicas`.
+- `pdf-cv.mjs`: `findPypdfPython()` passa a ler `config.python` após `ANBU_PYTHON`, inclui fallback `py -3` no Windows e o modo texto imprime `MediaBox` quando a verificação com `pypdf` está ativa.
+- `job-search-parse.mjs`: helper `isSameOrSubdomain()` para comparação de hostname exato ou subdomínio, com testes para falso positivo de domínios parecidos, userinfo, porta e ponto final.
+- `linkedin-draft.mjs`: `normalizeCardLabel()` remove numeração redundante de cards (`1.`, `Card 2:`, etc.) sem apagar números relevantes como `10 dicas`, `1.5GB`, `2ª etapa` ou `3x por semana`.
 - `skills/verificacao-vaga.md`: fluxo documentado para entrada manual de texto/HTML público em `career-data/vagas-manuais/`.
+- CI: instala `pypdf` e passa a executar as 13 suítes locais, incluindo `test_finalize_cv.mjs`, `test_linkedin_draft.mjs` e `test_pdf_cv.mjs`.
 
 ### Changed
 
@@ -24,14 +25,14 @@ Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue
 - As regras de busca incluem circuit breaker para 402/cota/auth/rate limit, proibição de chamadas paralelas aos provedores e pré-filtro de cidade/UF/modalidade antes de baixar páginas completas.
 - As regras anti-bot de LinkedIn/CIEE/Nube passam a proibir explicitamente spoof de User-Agent, Googlebot falso, bypass de desafio, endpoints internos e uso de cookies/sessão.
 - O `slop.json` passa a tratar paredão de hashtags a partir de 8 tags; o padrão editorial do LinkedIn permanece 6–7.
-- README atualizado com o estado de desenvolvimento `1.1.0`, novo fluxo de setup/Python, HARD STOP e limitações remanescentes.
+- README atualizado para a release `1.1.0`, com configuração de horários do commute, resolução Python, HARD STOP, CI completo e limitações remanescentes.
 
 ### Fixed
 
 - Prefixo de CEP desconhecido não impede mais o fallback para bairro cadastrado; quando o bairro bate, a classificação usa a tabela local com selo `estimado_por_bairro` e alerta de CEP fora da tabela.
 - JSON-LD de `Organization` deixa de ser aceito como fonte de CEP de vaga.
-- Reexecução do `setup.mjs` deixa de remover chaves manuais por padrão.
-- O verificador de PDF passa a reconhecer o Python configurado em `config.local.json`, incluindo `py -3`.
+- Reexecução do `setup.mjs` deixa de remover chaves manuais por padrão; o merge de horários é protegido contra chaves perigosas de protótipo.
+- O verificador de PDF passa a reconhecer o Python configurado em `config.local.json`, incluindo `py -3` no Windows, e a saída textual mostra o MediaBox medido.
 - Labels de cards do LinkedIn não duplicam mais a numeração já renderizada pelo `<span class="slot">`.
 
 ### Known Issues
@@ -39,8 +40,8 @@ Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue
 - A banca continua sendo um protocolo manual do agente, sem comando autônomo no CLI.
 - LinkedIn, CIEE e Nube podem exigir login/anti-bot; a coleta automática é interrompida e a entrada manual pública é o fallback suportado.
 - O circuit breaker de busca é uma regra operacional do agente, não um estado compartilhado por código.
-- O commute não calcula tempo real de porta a porta; o alerta de horário depende de configuração opcional e do horário publicado na vaga.
-- O leak-scan não inspeciona binários/PDFs e o histórico completo pode ser lento; prefira `--history-range`.
+- O commute não calcula tempo real de porta a porta; os alertas de horário dependem de configuração opcional e do horário/turno publicado na vaga.
+- O leak-scan não inspeciona binários/PDFs e o histórico completo pode ser lento; prefira `--history-range` em releases.
 
 ## 1.0.0 - 2026-12-30
 

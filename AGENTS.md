@@ -226,6 +226,7 @@ Toda vez que gerar um PDF `_v1` final para uma vaga, a resposta deve sempre traz
   3. Implementado no `commute-class`: fallback por tabela local de bairro/polo quando o prefixo do CEP é desconhecido, retornando faixa e selo `estimado_por_bairro`; se bairro e CEP forem desconhecidos, mantenha resultado amarelo/indeterminado.
   4. Se houver só cidade/UF, sem bairro/CEP → `indeterminado` e checagem manual no mapa.
   Nunca invente ou aproxime dígitos de CEP nem envie origem privada do usuário + destino para API externa.
+- **Horário opcional do commute:** `trajeto.horarios.aula_termina` (fim da aula/compromisso), `trajeto.horarios.deslocamento_min` (margem estimada de deslocamento) e `trajeto.horarios.saida_origem` (horário de saída da origem) são chaves locais opcionais. O script compara janelas/turnos publicados e gera alertas conservadores; não calcula rota, trânsito ou transporte real.
 - **Allowlist de fontes seguras antes do Top 3–5:**
   - **Nível 1 (prioridade/direto):** páginas oficiais de carreiras das empresas e ATS/plataformas
     consolidadas: `Gupy` (`*.gupy.io`), `Greenhouse`, `Lever`, `Ashby`, `Workday`,

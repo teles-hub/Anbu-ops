@@ -2,13 +2,13 @@
 
 [![Node.js 22](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![License: MIT](https://img.shields.io/badge/License-MIT-0A7F42?logo=opensourceinitiative&logoColor=white)](LICENSE) [![CI](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml)
 
-[![Version](https://img.shields.io/badge/Version-1.0.0-16A34A)](#status-e-roadmap) [![Status](https://img.shields.io/badge/Status-stable-brightgreen)](#status-e-roadmap) ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Ubuntu-0078D6?logo=windows&logoColor=white)
+[![Version](https://img.shields.io/badge/Version-1.1.0-16A34A)](#status-e-roadmap) [![Status](https://img.shields.io/badge/Status-stable-brightgreen)](#status-e-roadmap) ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Ubuntu-0078D6?logo=windows&logoColor=white)
 
 ## Visão geral
 
 Candidaturas em tecnologia envolvem triagem repetitiva de vagas e cuidado com dados pessoais. O Anbu-ops reúne scripts locais e instruções para agentes de IA para levar uma vaga pública até um currículo final (Markdown ou PDF A4 local), revisado e com o contato injetado apenas na etapa final local. O fluxo combina pesquisa/importação offline por padrão, `posting-guard`, histórico local de vagas, classificação de trajeto, humanização, checagem de fatos, varredura de vazamentos e compilação PDF local zero-npm — com checkpoint humano antes de gerar o currículo e candidatura sempre manual.
 
-O projeto é local-first, sem dependências npm, sem scraping autenticado e sem candidatura automática. A versão `1.0.0` consolida o fluxo validado de triagem pública, guards, histórico, classificação de trajeto, currículo Markdown/PDF A4 e varredura de vazamentos; o histórico anterior permanece nas tags `v0.2.3` e `v0.3.0`.
+O projeto é local-first, sem dependências npm, sem scraping autenticado e sem candidatura automática. A versão `1.1.0` consolida endurecimento operacional: banca sequencial, guards de busca/anti-bot, merge seguro de config, resolução Python/PDF, alertas de horário, histórico com motivo, scan de arquivo único e CI com 13 suítes; o histórico anterior permanece nas tags `v0.2.3`, `v0.3.0` e `v1.0.0`.
 
 **[English](README-EN.md)** · **[Segurança e privacidade](docs/SEGURANCA.md)** · **[Licença](LICENSE)**
 
@@ -20,7 +20,7 @@ O projeto é local-first, sem dependências npm, sem scraping autenticado e sem 
 | `job-history.mjs` | Histórico local em JSONL (`career-data/vagas-historico.local.jsonl`) com dedupe, TTL de 60 dias para `vista`/`descartada`, `inscrita` sem expiração, motivo opcional de descarte (`--motivo`/`--reason`), `--force-status` e escrita atômica `0o600` em POSIX. |
 | `posting-guard.mjs` | Examina texto e HTML em busca de caracteres invisíveis, marcações suspeitas e instruções embutidas; `exit 0` segue e `exit 3` exige revisão humana. |
 | `check-facts-ptbr.mjs` | Valida números, cargas horárias e siglas contra as fontes do perfil depois da humanização. |
-| `commute-class.mjs` | Classifica o trajeto conforme as regras locais configuradas pelo usuário. |
+| `commute-class.mjs` | Classifica CEP/bairro conforme as regras locais e compara a janela de horário da vaga com compromissos opcionais configurados pelo usuário. |
 | `skills/li-human/` | Humaniza o rascunho em português brasileiro com o léxico local; `detect.py --cv` avalia currículos sem exigir voz de 1ª pessoa. |
 | `pdf-cv.mjs` | Compila JSON → HTML local + PDF A4 (1 página) zero-npm; template `ats-1p`; presets adaptativos (`espacoso`, `padrao`, `compacto`, `limite`, piso `8.5pt`, pesos fixos) e fallback determinístico de layout; a verificação `--verify-python` com `pypdf` confirma páginas e MediaBox A4; gates offline/fatos/privacidade/Markdown/contato. |
 | `finalize-cv.mjs` | Pipeline único check-facts → renderização local → leak-scan com saída JSON enxuta e sem ecoar conteúdo. |
@@ -30,7 +30,7 @@ O projeto é local-first, sem dependências npm, sem scraping autenticado e sem 
 
 ## Início rápido
 
-Requisitos: Node.js 22 (sem `npm install`), Git e um navegador Chromium/Edge para o PDF. Para humanização, `--verify-python` e checagens de PDF, use Python 3.12+ com `pypdf` (`py -3 -m pip install pypdf` no Windows). O `run-python.mjs` aceita caminho absoluto ou comando composto como `py -3` em `config.python`; o `pdf-cv.mjs` usa a mesma resolução na ordem `ANBU_PYTHON` → `config.python` → `python`/`python3`.
+Requisitos: Node.js 22 (sem `npm install`), Git e um navegador Chromium/Edge para o PDF. Para humanização, `--verify-python` e checagens de PDF, use Python 3.12+ com `pypdf` (`py -3 -m pip install pypdf` no Windows). O `run-python.mjs` aceita caminho absoluto ou comando composto como `py -3` em `config.python`; o `pdf-cv.mjs` usa a mesma resolução na ordem `ANBU_PYTHON` → `config.python` → `py -3` no Windows → `python`/`python3`.
 
 ```sh
 git clone https://github.com/teles-hub/Anbu-ops.git && cd Anbu-ops
@@ -55,6 +55,18 @@ $env:ANBU_PYTHON = (py -3 -c "import sys; print(sys.executable)")
 As pontes geradas pelo `sync-agents.mjs` são ignoradas pelo Git; rode-o novamente após editar `AGENTS.md`. `node career-tools/sync-agents.mjs --check` apenas verifica as pontes sem sobrescrever arquivos (usado pelo CI). O `setup.mjs` coleta telefone e e-mail com entrada oculta somente em terminal interativo (sem TTY, a coleta é ignorada) e grava `config.local.json` e `career-data/contato.local.json`, ambos fora do Git. Por padrão, o `setup.mjs` faz merge do `config.local.json` e preserva chaves manuais; use `node career-tools/setup.mjs --reset-config` apenas quando quiser substituir o arquivo completo (ainda assim, faça backup antes). As demais suítes e o `leak-scan.mjs` estão em [Desenvolvimento, testes e licença](#desenvolvimento-testes-e-licença).
 
 O projeto não faz scraping autenticado (login, cookies ou contorno de anti-bot). Portais como LinkedIn, CIEE e Nube podem exigir login, cookie ou anti-bot; não há bypass. Nesses casos, pare no login/429 e use texto/HTML público salvo manualmente em `career-data/vagas-manuais/` (ignorado pelo Git), com `job-search.mjs --input`, `posting-guard --in` e `commute-class --in`. Coletores externos opcionais, como `Reach`, ficam fora do repositório e entram apenas via `--input`; o contrato está em [`docs/FASE3-PESQUISA-VAGAS.md`](docs/FASE3-PESQUISA-VAGAS.md).
+
+### Horário opcional do commute
+
+O `commute-class.mjs` pode comparar a janela de horário extraída do texto público da vaga com compromissos locais em `config.local.json` (chaves privadas, não versionadas):
+
+| Chave em `trajeto.horarios` | Formato | Uso no alerta |
+|---|---|---|
+| `aula_termina` | `HH:MM` ou minutos | Fim de aula/compromisso fixo; avisa sobre sobreposição com a janela da vaga. |
+| `deslocamento_min` | número em minutos | Margem mínima entre o compromisso e o início; também usada com `saida_origem`. |
+| `saida_origem` | `HH:MM` | Horário de saída da origem; somado a `deslocamento_min` para estimativa conservadora de chegada. |
+
+Os alertas são conservadores e **não calculam rota, trânsito ou tempo real de porta a porta**; CEP/bairro continuam sendo a base de classificação logística.
 
 ## Como funciona
 
@@ -104,13 +116,14 @@ Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECUR
 
 ## Status e roadmap
 
-**Versão estável:** `1.0.0` (release em 2026-12-30) · **Desenvolvimento:** `1.1.0` (Unreleased) · **Status:** `Stable` na tag `v1.0.0`.
+**Versão estável:** `1.1.0` (release em 2026-12-31) · **Tag anterior:** `v1.0.0` (2026-12-30) · **Status:** `Stable` na tag `v1.1.0`.
 
-### Unreleased — `1.1.0` em desenvolvimento
+### v1.1.0 — 2026-12-31
 
-- Consolida a banca em oito perspectivas executadas sequencialmente em uma única sessão/subagente e alinha a ordem humanização → banca → `check-facts` → `detect` → PDF.
-- Adiciona merge de config no `setup.mjs`, comando Python composto, fallback de bairro no commute, horário opcional de aula, motivo de descarte no histórico, scan de arquivo único no leak-scan e limpeza de numeração duplicada nos cards do LinkedIn.
-- Reforça as regras de 429/authwall/login, circuit breaker de busca e pré-filtro de localidade antes de baixar páginas completas.
+- Banca em oito perspectivas sequenciais em uma única sessão/subagente, com ordem humanização → banca → `check-facts` → `detect` → PDF e re-humanização após edições.
+- Endurece busca com circuit breaker para cota/402/auth, parada em 429/login/authwall/JS-cookie, pré-filtro de localidade e entrada manual em pasta ignorada.
+- Adiciona merge seguro de config, comando Python composto, fallback `py -3`, MediaBox no modo texto, fallback CEP-bairro, alertas de horário/turno, motivo de descarte, leak `--file`, comparação de domínios por hostname e limpeza de labels do LinkedIn.
+- CI passa a instalar `pypdf` e executar as 13 suítes locais.
 
 | Item | Status | Observação |
 |---|---|---|
@@ -122,7 +135,8 @@ Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECUR
 | v0.2.3 - siglas/ATS, voz e modalidade | Implementado | Siglas alfanuméricas/ATS em `check-facts-ptbr.mjs`, `REPORT_VERBS`/teto de `VOICE` em `detect.py`, `modalitySource`/`modalityHints` em `job-search-parse.mjs` e âncora `/third_party/career-ops/examples/` no `.gitignore`. |
 | v0.3.0 - PDF Fase 5, banca estrita e regras de busca | Implementado (checkpoint) | `pdf-cv.mjs` (`ats-1p`, presets adaptativos, fallback `pypdf`), temporários em `output/_tmp/`, banca 8 avaliadores com escala realista/2 dimensões/gaps reais, pacote 7 itens, fallback por capacidade + allowlist 3 níveis + vaga viva/higiene Top 3–5 (seção 6). |
 | v1.0.0 - Release consolidada | Implementado e validado localmente | Endurecimento de CEP/bairro no commute, intervalo/dedupe no histórico do leak-scan e verificação A4/MediaBox no PDF; 13/13 suítes verdes com Python/pypdf; E2E de PDF com dados fictícios e triagem pública com guards. |
-| Permissões do OpenCode e Python | Documentado | Exemplo opcional em `docs/opencode-permissions.md`; humanizador e verificação de PDF usam Python 3.12+; `ANBU_PYTHON` tem precedência, seguido de `config.python` e dos comandos `python`/`python3`. |
+| v1.1.0 - Hardening e documentação | Implementado e validado localmente | Banca sequencial, anti-bot/circuit breaker, merge seguro de config, Python `py -3`, alertas de horário, motivo no histórico, leak `--file`, domínios por hostname, labels LinkedIn e CI com 13 suítes + `pypdf`. |
+| Permissões do OpenCode e Python | Documentado | Exemplo opcional em `docs/opencode-permissions.md`; humanizador e verificação de PDF usam Python 3.12+; `ANBU_PYTHON` tem precedência, seguido de `config.python`, `py -3` no Windows e dos comandos `python`/`python3`; `run-python.mjs` aceita comando composto. |
 | `leak-scan` e `pdf_engine` | Implementado com limites | `--history-range`, `--file` e dedupe histórica; o scanner não lê binários; `pdf_engine` é apenas metadado (padrão `nenhum`). |
 | LinkedIn build-in-public | Ferramenta local | Gera rascunho/HTML local com guarda de PII e remove numeração redundante do label; a publicação é manual e não foi executada na release. |
 
@@ -131,14 +145,14 @@ Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECUR
 - A banca de 8 avaliadores é um protocolo manual do agente, sem comando autônomo no CLI; a execução em uma única sessão/subagente depende de o agente seguir o `AGENTS.md`.
 - LinkedIn, CIEE e Nube podem ter login/anti-bot; não há bypass. Em 429/login, use texto/HTML público salvo manualmente em `career-data/vagas-manuais/`.
 - A busca web pode falhar por cota/provedor; o fallback por CLI pública, Firecrawl e manifesto offline é manual conforme `AGENTS.md`. O circuit breaker é regra operacional para o agente, não um serviço/estado compartilhado entre execuções.
-- O `commute-class.mjs` compara horário de vaga com `aula_termina` opcional e classifica CEP/bairro; não calcula tempo real de porta a porta nem modela todos os compromissos do usuário.
+- O `commute-class.mjs` compara a janela da vaga com `aula_termina`, `deslocamento_min` e `saida_origem` opcionais e classifica CEP/bairro; os alertas são conservadores e não calculam tempo real de porta a porta, trânsito ou todos os compromissos do usuário.
 - O `leak-scan.mjs` é heurístico, não inspeciona binários/PDFs; `--history` completo pode ser lento, então prefira `--history-range` em releases.
 - A integração nativa com agente externo de pesquisa ainda não faz parte de `career-tools/` (`v3.0`).
 
 ### Roadmap
 
-- `v1.0.0` — release estável atual (2026-12-30), consolidando a linha `v0.3.x`, os guards de busca/PDF e os ajustes de endurecimento.
-- `v1.1` — em desenvolvimento no branch de endurecimento: merge/reset do setup, resolução Python composta, fallback CEP-bairro/horário no commute, motivo de descarte, scan por arquivo, regras anti-bot/circuit breaker e limpeza de labels do LinkedIn.
+- `v1.1.0` — release estável atual (2026-12-31), com hardening de config/Python/commute/leak/histórico, CI completo e documentação de horários.
+- `v1.0.0` — release anterior (2026-12-30), consolidando a linha `v0.3.x`, os guards de busca/PDF e a verificação A4.
 - `v1.2` — permissões do OpenCode via allowlist no `sync-agents.mjs`.
 - `v2.0` — polimento pesado de código.
 - `v3.0` — integração nativa do agente de pesquisa.
@@ -164,7 +178,7 @@ node career-tools/test_pdf_cv.mjs
 node career-tools/leak-scan.mjs --json
 ```
 
-O CI executa 10 das 13 suítes em Ubuntu e Windows (fora do CI: `test_pdf_cv`, `test_finalize_cv` e `test_linkedin_draft`) e não instala `pypdf`; localmente, com Python 3.12+ e `pypdf`, todas as 13 suítes passam. O teste `unreadable-file` (`chmod 000`) roda no CI Ubuntu e é pulado em Windows/root. Avisos do `leak-scan.mjs` exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução. `AGENTS.md` é a fonte única de instruções dos agentes; `sync-agents.mjs` gera as pontes, e o OpenCode expõe uma única skill chamada `anbu-ops`.
+O CI instala `pypdf` e executa as 13 suítes em Ubuntu e Windows; localmente, com Python 3.12+ e `pypdf`, o mesmo conjunto passa. O teste `unreadable-file` (`chmod 000`) roda no CI Ubuntu e é pulado em Windows/root. Avisos do `leak-scan.mjs` exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução. `AGENTS.md` é a fonte única de instruções dos agentes; `sync-agents.mjs` gera as pontes, e o OpenCode expõe uma única skill chamada `anbu-ops`.
 
 Estrutura: `career-tools/` (scripts, validações e testes), `skills/` (fluxos internos de apoio), `.opencode/` (skill do OpenCode), `examples/` (fixtures sintéticos usados pelos testes), `third_party/` (núcleo mínimo de referência com licenças preservadas) e `AGENTS.md` (fonte única para agentes). Em `docs/`: [SEGURANCA.md](docs/SEGURANCA.md), [SECURITY.md](docs/SECURITY.md), [FASE3-PESQUISA-VAGAS.md](docs/FASE3-PESQUISA-VAGAS.md), [PDF-FASE5.md](docs/PDF-FASE5.md), [opencode-permissions.md](docs/opencode-permissions.md) e [referencias/career-ops-pdf.md](docs/referencias/career-ops-pdf.md).
 
