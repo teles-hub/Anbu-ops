@@ -60,11 +60,14 @@ jobs:
           node career-tools/test_leak_scan.mjs
           node career-tools/test_li_skills.mjs
           node career-tools/test_sync_agents.mjs
+          node career-tools/test_autonomy.mjs
+          node career-tools/test_opencode_permissions.mjs
           node career-tools/test_job_search.mjs
           node career-tools/test_job_history.mjs
           node career-tools/test_finalize_cv.mjs
           node career-tools/test_linkedin_draft.mjs
           node career-tools/test_pdf_cv.mjs
+          node career-tools/test_nightly_run.mjs
 
       - name: Check generated bridges
         run: node career-tools/sync-agents.mjs --check

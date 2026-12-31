@@ -10,15 +10,19 @@ Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue
 - `opencode-permissions.mjs`: schema conservador de permissões do OpenCode, merge profundo seguro e parser com erro explícito para JSON inválido.
 - `sync-agents.mjs`: passa a gerir o objeto `permission` no `opencode.json` ignorado do projeto, sem alterar o config global do usuário.
 - Testes para a política de autonomia e para o merge/parser de permissões.
+- `nightly-run.mjs`: runner noturno local restrito ao Nível 3, com allowlist de tarefas, dry-run padrão, lock atômico/PID stale, timeouts por tarefa/global, cancelamento de filho, logs JSONL, resumos JSON/Markdown sem PII e `--print-schedule` sem registro no Agendador.
+- Testes dedicados do runner para tarefa fora da allowlist, lock ativo/stale, timeout, cancelamento, erro, dry-run, triagem local e schedule.
 
 ### Changed
 
-- `AGENTS.md` documenta os três níveis, os bloqueios absolutos, o escopo das permissões OpenCode e a ausência de limite nativo de concorrência verificado.
+- `AGENTS.md` documenta os três níveis, os bloqueios absolutos, o escopo das permissões OpenCode, a ausência de limite nativo de concorrência verificado e o contrato do runner noturno.
+- A CI passa a incluir `test_nightly_run.mjs`, totalizando 16 suítes.
 
 ### Known Issues
 
 - O limite nativo de concorrência de subagentes do OpenCode e o PR `#63227` permanecem não verificados nesta instalação; a garantia de execução única é procedural e, no runner noturno, por lock local.
-- O registro real no Agendador do Windows continua fora do escopo automático; o runner só deve simular ou imprimir o schedule até opt-in explícito.
+- O registro real no Agendador do Windows continua fora do escopo automático; o runner só simula ou imprime o schedule até opt-in explícito.
+- `public-research-triage` é uma triagem local de entradas públicas já salvas; não faz busca em rede, fetch automático, candidatura ou contato.
 
 ## [1.1.0] - 2026-12-31
 
