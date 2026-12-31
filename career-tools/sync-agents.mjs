@@ -7,6 +7,7 @@
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { parseOpencodeConfig, renderOpencodeConfig } from './opencode-permissions.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
@@ -48,17 +49,17 @@ export const AGENTS = [
   { id: 'aider', file: 'CONVENTIONS.md', text: BRIDGE_TEXT },
 ];
 
-export function bridgeFor(agent) {
+export function bridgeFor(agent, root = REPO_ROOT) {
   if (agent.json) {
-    const path = join(REPO_ROOT, agent.file);
+    const path = join(root, agent.file);
     let cfg = {};
     if (existsSync(path)) {
-      try { cfg = JSON.parse(readFileSync(path, 'utf8')); } catch { cfg = {}; }
+      cfg = parseOpencodeConfig(readFileSync(path, 'utf8'), agent.file);
     }
     // OpenCode V2: "skills" é array (não objeto {paths} deprecated).
     // Expõe somente .opencode/skills (skill única anbu-ops); skills/ é interna.
     cfg.skills = ['.opencode/skills'];
-    return { file: agent.file, content: JSON.stringify(cfg, null, 2) + '\n' };
+    return { file: agent.file, content: renderOpencodeConfig(cfg) };
   }
   if (agent.text) return { file: agent.file, content: agent.text };
   return null;
@@ -86,7 +87,7 @@ export function syncAll(root = REPO_ROOT, { check = false, only = null } = {}) {
   const problems = [];
   for (const agent of AGENTS) {
     if (only && agent.id !== only) continue;
-    const bridge = bridgeFor(agent);
+    const bridge = bridgeFor(agent, root);
     if (bridge) {
       const abs = join(root, bridge.file);
       if (check) {

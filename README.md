@@ -8,7 +8,7 @@
 
 Candidaturas em tecnologia envolvem triagem repetitiva de vagas e cuidado com dados pessoais. O Anbu-ops reúne scripts locais e instruções para agentes de IA para levar uma vaga pública até um currículo final (Markdown ou PDF A4 local), revisado e com o contato injetado apenas na etapa final local. O fluxo combina pesquisa/importação offline por padrão, `posting-guard`, histórico local de vagas, classificação de trajeto, humanização, checagem de fatos, varredura de vazamentos e compilação PDF local zero-npm — com checkpoint humano antes de gerar o currículo e candidatura sempre manual.
 
-O projeto é local-first, sem dependências npm, sem scraping autenticado e sem candidatura automática. A versão `1.1.0` consolida endurecimento operacional: banca sequencial, guards de busca/anti-bot, merge seguro de config, resolução Python/PDF, alertas de horário, histórico com motivo, scan de arquivo único e CI com 13 suítes; o histórico anterior permanece nas tags `v0.2.3`, `v0.3.0` e `v1.0.0`.
+O projeto é local-first, sem dependências npm, sem scraping autenticado e sem candidatura automática. A versão estável `1.1.0` consolida endurecimento operacional: banca sequencial, guards de busca/anti-bot, merge seguro de config, resolução Python/PDF, alertas de horário, histórico com motivo, scan de arquivo único e CI com 13 suítes; o histórico anterior permanece nas tags `v0.2.3`, `v0.3.0` e `v1.0.0`. A linha `1.2.0` está em desenvolvimento na branch `feat/v1.2-autonomy`, com política determinística de autonomia, permissões OpenCode sincronizadas e, na sequência, runner noturno restrito.
 
 **[English](README-EN.md)** · **[Segurança e privacidade](docs/SEGURANCA.md)** · **[Licença](LICENSE)**
 
@@ -27,6 +27,8 @@ O projeto é local-first, sem dependências npm, sem scraping autenticado e sem 
 | `linkedin-draft.mjs` | Gera rascunho visual HTML do post em `output/` a partir de JSON local (1-3 cards), com guarda de PII que bloqueia a geração. |
 | `render-cv-local.mjs` | Insere telefone e e-mail somente no arquivo final renderizado; grava em arquivo por padrão e exige `--stdout` explícito para imprimir. |
 | `sync-agents.mjs` e `leak-scan.mjs` | Geram pontes de agentes a partir de `AGENTS.md` e procuram possíveis dados pessoais ou credenciais em arquivos compartilháveis, no stage do Git, em arquivo único (`--file`) ou no histórico. |
+| `autonomy-policy.mjs` | Política determinística de três níveis (`allow`/`ask`/`deny`) para leitura, escrita, comandos, rede, dados protegidos, ações externas e rotinas noturnas. |
+| `opencode-permissions.mjs` | Gera e faz merge seguro do objeto `permission` do OpenCode no `opencode.json` ignorado do projeto; não altera o config global. |
 
 ## Início rápido
 
@@ -112,11 +114,29 @@ O Anbu-ops é local-first, mas não é uma barreira de isolamento contra o siste
 - **Privacidade e escrita:** o gate bloqueia CPF, CNPJ, e-mail e telefone brasileiro em parâmetros e URLs (`exit 2`, sem ecoar valores). `--out` e o histórico local recusam caminhos rastreados, privados/protegidos, não ignorados, diretórios e symlinks; o histórico guarda só metadados sem PII, com escrita atômica e `0o600` em POSIX. `inscrita` nunca expira, rebaixar exige `--force-status` e `--record-seen` preserva status ativo e `updatedAt` sem renovar TTL. O renderizador grava em arquivo por padrão e injeta o contato só no fim; `--stdout` é explícito e avisado. Detalhes: [privacidade](docs/FASE3-PESQUISA-VAGAS.md#privacidade), [histórico local](docs/FASE3-PESQUISA-VAGAS.md#histórico-local-job-historymjs) e [escrita local](docs/SEGURANCA.md#rede-e-escrita-local).
 - **Controle humano:** nenhuma candidatura é automática; o agente só escreve o rascunho após aprovação no checkpoint e nunca registra `inscrita` sozinho. O `leak-scan.mjs` é heurístico, não inspeciona PDFs, imagens, arquivos compactados ou outros binários e não substitui revisão humana nem ferramentas de secret scanning; `--history` é opcional e pode sinalizar credenciais antigas já removidas. Detalhes: [limites dos agentes](docs/SEGURANCA.md#limites-dos-agentes) e [scanner](docs/SEGURANCA.md#scanner-anti-vazamento).
 
-Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECURITY.md) (limites dos agentes, entrada oculta do setup e scanner), [FASE3-PESQUISA-VAGAS.md](docs/FASE3-PESQUISA-VAGAS.md) (SSRF, parsing, histórico e contrato `--input`), [PDF-FASE5.md](docs/PDF-FASE5.md) (PDF local) e [opencode-permissions.md](docs/opencode-permissions.md) (exemplo de permissões).
+Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECURITY.md) (limites dos agentes, entrada oculta do setup e scanner), [FASE3-PESQUISA-VAGAS.md](docs/FASE3-PESQUISA-VAGAS.md) (SSRF, parsing, histórico e contrato `--input`), [PDF-FASE5.md](docs/PDF-FASE5.md) (PDF local) e [opencode-permissions.md](docs/opencode-permissions.md) (contrato de permissões do OpenCode).
+
+## Autonomia e permissões (v1.2 em desenvolvimento)
+
+A v1.2 separa política executável de instruções em prosa. O `autonomy-policy.mjs` responde `allow`, `ask` ou `deny` para três níveis:
+
+| Nível | Uso típico | Limite principal |
+|---|---|---|
+| 1 — Assistido | Pesquisa, leitura, análise e rascunhos | Escrita relevante, config, comandos e ações externas exigem aprovação. |
+| 2 — Supervisionado | Testes, guards, leak-scan e dados operacionais | Config, exclusões, externas sensíveis e irreversíveis continuam `ask`. |
+| 3 — Autônomo restrito | Rotina noturna allowlistada, checks e resumos em `career-data/runtime/` | Sem candidatura, publicação, mensagem, alteração de dados protegidos/output ou comando arbitrário. |
+
+Bloqueios absolutos: exposição de PII/segredos, `config.local.json`, `contato.local.json`, `output/`, `.env`, candidaturas/publicações/mensagens automáticas e registro real no Agendador do Windows sem opt-in. O `sync-agents.mjs` grava o objeto `permission` no `opencode.json` do projeto (ignorado pelo Git) usando `opencode-permissions.mjs`; o config global do OpenCode não é modificado. Não há limite nativo de concorrência de subagentes verificado nesta instalação, então a regra continua sendo uma sessão/subagente por vez e o runner noturno usará lock local com concorrência máxima 1.
 
 ## Status e roadmap
 
-**Versão estável:** `1.1.0` (release em 2026-12-31) · **Tag anterior:** `v1.0.0` (2026-12-30) · **Status:** `Stable` na tag `v1.1.0`.
+**Versão estável:** `1.1.0` (release em 2026-12-31) · **Tag anterior:** `v1.0.0` (2026-12-30) · **Status:** `Stable` na tag `v1.1.0`; `1.2.0` está em desenvolvimento na branch `feat/v1.2-autonomy`.
+
+### Unreleased — 1.2.0 em desenvolvimento
+
+- Política determinística de três níveis em `autonomy-policy.mjs`, com testes.
+- Permissões OpenCode conservadoras geradas por `opencode-permissions.mjs` e integradas ao `sync-agents.mjs` no `opencode.json` ignorado do projeto.
+- Próxima etapa: runner noturno restrito, lock, timeouts, logs/resumos sem PII e testes dedicados.
 
 ### v1.1.0 — 2026-12-31
 
@@ -136,7 +156,8 @@ Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECUR
 | v0.3.0 - PDF Fase 5, banca estrita e regras de busca | Implementado (checkpoint) | `pdf-cv.mjs` (`ats-1p`, presets adaptativos, fallback `pypdf`), temporários em `output/_tmp/`, banca 8 avaliadores com escala realista/2 dimensões/gaps reais, pacote 7 itens, fallback por capacidade + allowlist 3 níveis + vaga viva/higiene Top 3–5 (seção 6). |
 | v1.0.0 - Release consolidada | Implementado e validado localmente | Endurecimento de CEP/bairro no commute, intervalo/dedupe no histórico do leak-scan e verificação A4/MediaBox no PDF; 13/13 suítes verdes com Python/pypdf; E2E de PDF com dados fictícios e triagem pública com guards. |
 | v1.1.0 - Hardening e documentação | Implementado e validado localmente | Banca sequencial, anti-bot/circuit breaker, merge seguro de config, Python `py -3`, alertas de horário, motivo no histórico, leak `--file`, domínios por hostname, labels LinkedIn e CI com 13 suítes + `pypdf`. |
-| Permissões do OpenCode e Python | Documentado | Exemplo opcional em `docs/opencode-permissions.md`; humanizador e verificação de PDF usam Python 3.12+; `ANBU_PYTHON` tem precedência, seguido de `config.python`, `py -3` no Windows e dos comandos `python`/`python3`; `run-python.mjs` aceita comando composto. |
+| v1.2.0 - Autonomia e execução noturna | Em desenvolvimento | Política de três níveis e permissões OpenCode já implementadas; runner noturno, lock/timeouts e schedule dry-run são a próxima etapa. |
+| Permissões do OpenCode e Python | Parcialmente automatizado | `sync-agents.mjs` gera o objeto `permission` no `opencode.json` do projeto; `docs/opencode-permissions.md` documenta o contrato. Humanizador e PDF usam Python 3.12+; `ANBU_PYTHON` tem precedência, seguido de `config.python`, `py -3` no Windows e `python`/`python3`; `run-python.mjs` aceita comando composto. |
 | `leak-scan` e `pdf_engine` | Implementado com limites | `--history-range`, `--file` e dedupe histórica; o scanner não lê binários; `pdf_engine` é apenas metadado (padrão `nenhum`). |
 | LinkedIn build-in-public | Ferramenta local | Gera rascunho/HTML local com guarda de PII e remove numeração redundante do label; a publicação é manual e não foi executada na release. |
 
@@ -151,15 +172,15 @@ Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECUR
 
 ### Roadmap
 
+- `v1.2.0` — em desenvolvimento: autonomia em três níveis, permissões OpenCode sincronizadas e runner noturno restrito com lock, timeouts, logs e schedule dry-run.
 - `v1.1.0` — release estável atual (2026-12-31), com hardening de config/Python/commute/leak/histórico, CI completo e documentação de horários.
 - `v1.0.0` — release anterior (2026-12-30), consolidando a linha `v0.3.x`, os guards de busca/PDF e a verificação A4.
-- `v1.2` — permissões do OpenCode via allowlist no `sync-agents.mjs`.
 - `v2.0` — polimento pesado de código.
 - `v3.0` — integração nativa do agente de pesquisa.
 
 ## Desenvolvimento, testes e licença
 
-Rode as 13 suítes e o scanner com Node.js 22; para as suítes Python/PDF, use Python 3.12+ com `pypdf` e `ANBU_PYTHON` configurado:
+Rode as 15 suítes e o scanner com Node.js 22; para as suítes Python/PDF, use Python 3.12+ com `pypdf` e `ANBU_PYTHON` configurado:
 
 ```sh
 node career-tools/test_check_facts_ptbr.mjs
@@ -170,6 +191,8 @@ node career-tools/test_setup.mjs
 node career-tools/test_leak_scan.mjs
 node career-tools/test_li_skills.mjs
 node career-tools/test_sync_agents.mjs
+node career-tools/test_autonomy.mjs
+node career-tools/test_opencode_permissions.mjs
 node career-tools/test_job_search.mjs
 node career-tools/test_job_history.mjs
 node career-tools/test_finalize_cv.mjs

@@ -2,6 +2,24 @@
 
 Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue datas de release e agrupa Added, Changed, Fixed e Known Issues.
 
+## Unreleased — 1.2.0 em desenvolvimento
+
+### Added
+
+- `autonomy-policy.mjs`: política determinística de três níveis (Assistido, Supervisionado e Autônomo restrito) com decisões `allow`/`ask`/`deny`, bloqueios de PII/segredos, ações externas, comandos destrutivos e tarefas noturnas allowlistadas.
+- `opencode-permissions.mjs`: schema conservador de permissões do OpenCode, merge profundo seguro e parser com erro explícito para JSON inválido.
+- `sync-agents.mjs`: passa a gerir o objeto `permission` no `opencode.json` ignorado do projeto, sem alterar o config global do usuário.
+- Testes para a política de autonomia e para o merge/parser de permissões.
+
+### Changed
+
+- `AGENTS.md` documenta os três níveis, os bloqueios absolutos, o escopo das permissões OpenCode e a ausência de limite nativo de concorrência verificado.
+
+### Known Issues
+
+- O limite nativo de concorrência de subagentes do OpenCode e o PR `#63227` permanecem não verificados nesta instalação; a garantia de execução única é procedural e, no runner noturno, por lock local.
+- O registro real no Agendador do Windows continua fora do escopo automático; o runner só deve simular ou imprimir o schedule até opt-in explícito.
+
 ## [1.1.0] - 2026-12-31
 
 ### Added
