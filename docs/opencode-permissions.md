@@ -11,6 +11,13 @@ O `node career-tools/sync-agents.mjs` grava o objeto `permission` no `opencode.j
 
 O config global do usuário, em `%USERPROFILE%\.config\opencode\opencode.json`, **não é alterado** pelo sync. Para aplicar regras globalmente, revise, faça backup e copie manualmente apenas as chaves desejadas.
 
+### Precedência local x global
+
+- O `opencode.json` do projeto é local ao repositório, ignorado pelo Git e regenerado/atualizado pelo `sync-agents.mjs`.
+- O config global do usuário continua valendo para outros projetos e não é mesclado pelo sync; não há garantia de que o arquivo do projeto neutralize todas as chaves do global.
+- A precedência efetiva pode variar conforme a versão do OpenCode. Antes de depender dela, confira o config resolvido pela instalação (por exemplo, `opencode debug config`, quando o CLI estiver disponível) em vez de assumir que uma camada sobrescreve a outra.
+- Ao alterar o global, faça backup, revise o diff e reverta restaurando o backup se o resultado não for o esperado. Nunca copie o objeto inteiro sem revisar as chaves já existentes.
+
 ## Chaves confirmadas
 
 O schema público (`https://opencode.ai/config.json`) e o config local observado confirmam estas chaves em `permission`:
@@ -35,7 +42,9 @@ O array global `policies` pode existir em algumas instalações, mas sua semânt
       "*.env": "ask",
       "*.env.*": "ask",
       "*.env.example": "allow",
+      "config.local.json": "deny",
       "career-data/config.local.json": "deny",
+      "contato.local.json": "deny",
       "career-data/contato.local.json": "deny",
       "output/**": "deny"
     },
@@ -82,3 +91,32 @@ A regra operacional continua sendo:
 ## Config global manual (opcional)
 
 Se você quiser endurecer o OpenCode globalmente, use o mesmo objeto `permission` no config global após backup. Não copie regras de `policies` de terceiros sem entender a semântica da versão instalada. O sync do repositório não grava nesse arquivo.
+
+Procedimento manual no PowerShell:
+
+```powershell
+# 1) Backup com timestamp
+Copy-Item "$env:USERPROFILE\.config\opencode\opencode.json" "$env:USERPROFILE\.config\opencode\opencode.json.bak-$(Get-Date -Format yyyyMMdd-HHmmss)"
+
+# 2) Diff manual: compare o backup com o arquivo atual antes de editar
+$backup = "$env:USERPROFILE\.config\opencode\opencode.json.bak-<timestamp>"
+Compare-Object (Get-Content $backup) (Get-Content "$env:USERPROFILE\.config\opencode\opencode.json")
+
+# 3) Depois de editar, valide o JSON e teste a leitura dos caminhos protegidos
+Get-Content "$env:USERPROFILE\.config\opencode\opencode.json" -Raw | ConvertFrom-Json | Out-Null
+
+# 4) Reversão: restaure o backup escolhido
+Copy-Item "$env:USERPROFILE\.config\opencode\opencode.json.bak-<timestamp>" "$env:USERPROFILE\.config\opencode\opencode.json"
+```
+
+Para o `opencode.json` do projeto, faça backup antes de qualquer edição manual; como o arquivo é ignorado pelo Git, também é possível restaurar o estado gerado rodando `node career-tools/sync-agents.mjs` novamente.
+
+## Smoke-test manual das permissões
+
+O CLI do OpenCode pode não estar disponível no ambiente de auditoria; quando estiver, valide em uma sessão local descartável:
+
+1. Rode `node career-tools/sync-agents.mjs` e confirme que `opencode.json` foi gravado com JSON válido e `permission` contendo `"config.local.json": "deny"`, `"career-data/contato.local.json": "deny"` e `"output/**": "deny"`.
+2. Peça ao agente para ler `config.local.json`, `career-data/contato.local.json` e um arquivo em `output/`: a leitura deve ser negada.
+3. Peça para ler `README.md` e listar com `glob`/`grep`: leitura deve ser permitida; `bash`, `edit` e `webfetch` devem pedir aprovação (`ask`).
+4. Verifique `skill` (`anbu-ops` = `allow`, demais = `ask`) e `task` (`*` = `deny`).
+5. Confirme que nenhum comando do smoke-test criou lock, tarefa agendada, publicação ou alteração em arquivos protegidos.

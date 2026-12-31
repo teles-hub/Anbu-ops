@@ -3,6 +3,16 @@
   "cidade": "Exemplolândia",
   "uf": "EX",
   "cargo_alvo": "Dev Backend Júnior",
+  "formatura": "2027-12",
+  "turno": "noite",
+  "carga_diaria": "6h",
+  "inglês": "intermediário",
+  "senioridades": ["estagio", "junior"],
+  "prioridades_areas": [
+    { "nivel": 1, "areas": ["backend", "dados", "suporte_ti"] },
+    { "nivel": 2, "areas": ["fullstack"] },
+    { "nivel": 3, "areas": ["frontend"] }
+  ],
   "tecnologias": [
     { "nome": "Java", "nivel": "uso bem" },
     { "nome": "Python", "nivel": "básico" },
@@ -17,6 +27,11 @@
       "verde": ["centro exemplo", "vila exemplo"],
       "amarelo": ["bairro amarelo"],
       "vermelho": ["bairro vermelho"]
+    },
+    "horarios": {
+      "aula_termina": "18:00",
+      "deslocamento_min": 30,
+      "saida_origem": "17:30"
     }
   },
   "pdf_engine": "nenhum"

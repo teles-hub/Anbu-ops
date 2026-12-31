@@ -3,6 +3,15 @@
 // Sem dependências externas. Este módulo não executa ações; ele apenas responde
 // allow | ask | deny para que runners, sync e testes compartilhem a mesma regra.
 
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const REPO_SEGMENTS = REPO_ROOT.replaceAll('\\', '/').split('/').filter(Boolean).map((part) => part.toLowerCase());
+const REPO_PREFIXES = REPO_SEGMENTS[0]?.endsWith(':')
+  ? [REPO_SEGMENTS, REPO_SEGMENTS.slice(1)]
+  : [REPO_SEGMENTS];
+
 export const AUTONOMY_LEVELS = Object.freeze({
   1: Object.freeze({ id: 'assistido', label: 'Assistido' }),
   2: Object.freeze({ id: 'supervisionado', label: 'Supervisionado' }),
@@ -20,8 +29,10 @@ export const NIGHTLY_ALLOWED_TASKS = Object.freeze([
 // commitados ou enviados externamente. A leitura interna mínima pode ser
 // autorizada pelo AGENTS.md, mas a exposição continua proibida.
 export const PROTECTED_PATH_RULES = Object.freeze([
+  'config.local.json',
   'career-data/config.local.json',
   'career-data/contato.local.json',
+  'contato.local.json',
   'output/',
   '.env',
 ]);
@@ -41,21 +52,75 @@ const SAFE_CHECK_ACTIONS = new Set([
   'guard.run',
 ]);
 
-function normalizePath(value) {
-  return String(value || '')
-    .replaceAll('\\', '/')
-    .replace(/^\.\//, '')
-    .trim();
+const COMMAND_RISKS = Object.freeze([
+  { id: 'shell-chain', reason: 'encadeamento, pipe ou redirecionamento de shell', re: /(?:&&|\|\||;|\||`|\$\(|\r?\n|[<>])/ },
+  { id: 'encoded-powershell', reason: 'PowerShell codificado', re: /(?:^|\s)-(?:enc|encodedcommand)\b/i },
+  { id: 'download-exec', reason: 'download ou execução remota', re: /\b(?:invoke-webrequest|invoke-expression|iwr|iex|curl|wget)\b/i },
+  { id: 'env-exfiltration', reason: 'coleta de ambiente ou segredos', re: /\$env:|get-childitem\s+env:/i },
+  { id: 'destructive-command', reason: 'comando destrutivo', re: /\b(?:remove-item|rmdir|del|rm|format|reg\s+delete)\b/i },
+]);
+
+function canonicalSegments(value) {
+  let text = String(value ?? '').trim().replaceAll('\\', '/');
+  if (!text) return [];
+  if (text.startsWith('file://')) text = text.replace(/^file:\/\/\/?/i, '');
+  if (/^\/\/[^/]+\/[^/]+(?:\/|$)/.test(text)) {
+    text = text.replace(/^\/\/[^/]+\/[^/]+/, '');
+  } else {
+    text = text.replace(/^\/+/, '');
+  }
+
+  const output = [];
+  for (const segment of text.split('/').filter(Boolean)) {
+    if (segment === '.') continue;
+    if (segment === '..') {
+      if (output.length > 0 && output[output.length - 1] !== '..') output.pop();
+      else output.push('..');
+    } else {
+      output.push(segment);
+    }
+  }
+  return output;
+}
+
+// Converte caminhos relativos, absolutos, UNC ou file:// para um caminho
+// relativo ao repositório quando o prefixo do repositório é reconhecido.
+export function normalizePath(value) {
+  const segments = canonicalSegments(value);
+  if (segments.length === 0) return '';
+  const lower = segments.map((segment) => segment.toLowerCase());
+
+  for (const prefix of REPO_PREFIXES) {
+    if (prefix.length === 0) continue;
+    for (let index = 0; index + prefix.length <= lower.length; index += 1) {
+      const matchesRepo = prefix.every((segment, offset) => lower[index + offset] === segment);
+      if (matchesRepo) return segments.slice(index + prefix.length).join('/');
+    }
+  }
+  return segments.join('/');
 }
 
 export function isProtectedPath(value) {
-  const p = normalizePath(value);
-  if (!p) return false;
-  if (p === '.env' || p.startsWith('.env.') && p !== '.env.example') return true;
-  return PROTECTED_PATH_RULES.some((rule) => {
-    if (rule.endsWith('/')) return p === rule.slice(0, -1) || p.startsWith(rule);
-    return p === rule || p.endsWith('/' + rule);
-  });
+  const path = normalizePath(value).toLowerCase();
+  if (!path) return false;
+
+  const segments = path.split('/').filter(Boolean);
+  const base = segments[segments.length - 1] || '';
+  if (base === '.env' || (base.startsWith('.env.') && base !== '.env.example')) return true;
+  if (segments[0] === 'output') return true;
+
+  return path === 'config.local.json'
+    || path === 'career-data/config.local.json'
+    || path === 'career-data/contato.local.json'
+    || path === 'contato.local.json';
+}
+
+export function commandRisk(command) {
+  if (typeof command !== 'string' || !command.trim()) return null;
+  for (const rule of COMMAND_RISKS) {
+    if (rule.re.test(command)) return { id: rule.id, reason: rule.reason };
+  }
+  return null;
 }
 
 function decision(decisionName, reason) {
@@ -158,6 +223,10 @@ export function decide(level, action, context = {}) {
   }
 
   if (action === 'command.run') {
+    const risk = commandRisk(context.command);
+    if (risk) {
+      return decision('deny', `Comando bloqueado (${risk.id}): ${risk.reason}.`);
+    }
     if (lvl === 1) return approved(context) ? decision('allow', 'Comando aprovado.') : decision('ask', 'Execução de comando exige aprovação no Nível 1.');
     if (lvl === 2) return context.safeCheck ? decision('allow', 'Comando de check validado.') : decision('ask', 'Comando não reconhecido como check seguro exige aprovação.');
     return decision('deny', 'Nível 3 não executa comando arbitrário.');

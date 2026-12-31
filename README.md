@@ -61,6 +61,8 @@ O projeto não faz scraping autenticado (login, cookies ou contorno de anti-bot)
 
 ### Horário opcional do commute
 
+Chaves críticas de perfil em `config.local.json` (raiz; arquivo ignorado pelo Git): `formatura`, `turno`, `carga_diaria`, `inglês` (aceita também o alias `ingles`), `senioridades` e `prioridades_areas`. O `nightly-run.mjs` reporta apenas os nomes dessas chaves quando faltam, sem expor valores. Importante: nenhum script de `career-tools/` lê os valores de `inglês`, `turno` ou `carga_diaria`; são metadados para o agente/humano e checagem de prontidão. `senioridades` usa uma lista de rótulos (ex.: `["estagio", "junior"]`) e `prioridades_areas` usa níveis por área (ex.: `[{ "nivel": 1, "areas": ["backend"] }]`). O exemplo fictício completo está em [`examples/career-data/config.local.json`](examples/career-data/config.local.json), cuja cópia de trabalho deve ficar na raiz como `config.local.json`.
+
 O `commute-class.mjs` pode comparar a janela de horário extraída do texto público da vaga com compromissos locais em `config.local.json` (chaves privadas, não versionadas):
 
 | Chave em `trajeto.horarios` | Formato | Uso no alerta |

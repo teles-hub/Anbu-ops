@@ -3,7 +3,7 @@
 // output, Agendador do Windows ou rede.
 
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -20,9 +21,13 @@ import { decide } from './autonomy-policy.mjs';
 import {
   acquireLock,
   buildSchedulePlan,
+  collectMissingConfigKeys,
+  evaluateLeakScanResult,
+  redactForLog,
   releaseLock,
   renderScheduleCommand,
   runNightly,
+  terminateChildTree,
   writeJsonAtomic,
   writeRuntimeSummary,
 } from './nightly-run.mjs';
@@ -221,7 +226,7 @@ try {
   assert.equal(decide(3, 'publish').decision, 'deny');
   assert.equal(decide(3, 'message.send').decision, 'deny');
   assert.equal(decide(3, 'file.write', { path: 'output/linkedin-post.md' }).decision, 'deny');
-  assert.equal(decide(3, 'config.write', { path: 'career-data/config.local.json' }).decision, 'deny');
+  assert.equal(decide(3, 'config.write', { path: 'config.local.json' }).decision, 'deny');
   assert.equal(decide(3, 'schedule.register').decision, 'deny');
 
   // Schedule padrão fica desabilitado e comando impresso não registra nada.
@@ -241,6 +246,238 @@ try {
   assert.equal(parsedSchedule.registered, false);
   assert.equal(parsedSchedule.enabled, false);
   assert.match(parsedSchedule.command, /schtasks/);
+
+  // Flags numéricas inválidas falham com exit 2.
+  {
+    const zero = spawnSync(process.execPath, [scriptPath, '--dry-run', '--timeout-ms', '0'], { encoding: 'utf8' });
+    assert.equal(zero.status, 2);
+    assert.match(zero.stderr, /número positivo/);
+    const nan = spawnSync(process.execPath, [scriptPath, '--dry-run', '--global-timeout-ms=abc'], { encoding: 'utf8' });
+    assert.equal(nan.status, 2);
+    assert.match(nan.stderr, /número positivo/);
+    const ok = spawnSync(
+      process.execPath,
+      [scriptPath, '--dry-run', '--json', '--timeout-ms', '1500', '--global-timeout-ms=3000'],
+      { encoding: 'utf8' },
+    );
+    assert.equal(ok.status, 0, ok.stderr || ok.stdout);
+    const parsed = JSON.parse(ok.stdout);
+    assert.equal(parsed.dryRun, true);
+    assert.ok(Array.isArray(parsed.missingConfigKeys));
+  }
+
+  // Redação de logs cobre caminhos, URL file, UNC e dados sensíveis sintéticos.
+  {
+    const repo = 'C:\\Trabalho\\Anbu-ops';
+    const runtime = 'C:\\Trabalho\\Anbu-ops\\career-data\\runtime';
+    const syntheticUserDir = ['Us', 'ers'].join('');
+    const syntheticEmail = ['pessoa', 'example.com'].join('@');
+    const syntheticCpf = ['123.456.789', '01'].join('-');
+    const syntheticPhone = ['(11)', ['98765', '4321'].join('-')].join(' ');
+    const redacted = redactForLog(
+      `erro em C:/Trabalho/Anbu-ops/career-data/cv.md e ${runtime}\\x.json `
+      + `file:///C:/${syntheticUserDir}/Alguem/segredo.txt D:\\Pessoa\\segredo.txt `
+      + `\\\\servidor\\share\\pasta\\arquivo.txt ${syntheticEmail} ${syntheticCpf} ${syntheticPhone}`,
+      repo,
+      runtime,
+    );
+    assert.doesNotMatch(redacted, /Trabalho|Alguem|Pessoa|servidor|pessoa@example|123\.456|98765/);
+    assert.match(redacted, /<repo>/);
+    assert.match(redacted, /<runtime>/);
+    assert.match(redacted, /\[file-url\]/);
+    assert.match(redacted, /\[path\]/);
+    assert.match(redacted, /\[unc-path\]/);
+    assert.match(redacted, /\[email\]/);
+    assert.match(redacted, /\[cpf\]/);
+    assert.match(redacted, /\[telefone\]/);
+  }
+
+  // Markdown de resumo não aceita quebra de linha/heading injetado pelo motivo.
+  {
+    const runtimeDir = nextDir();
+    const result = await runNightly({
+      tasks: ['tests'],
+      runtimeDir,
+      repoRoot: root,
+      run: true,
+      handleSignals: false,
+      registry: {
+        tests: async () => {
+          throw new Error('falha\n## Injeção\nmais');
+        },
+      },
+    });
+    assert.equal(result.status, 'failed');
+    const markdown = readFileSync(join(runtimeDir, 'latest-summary.md'), 'utf8');
+    assert.doesNotMatch(markdown, /\n## Injeção/);
+    assert.match(markdown, /falha ## Injeção mais/);
+  }
+
+  // writeJsonAtomic remove temporário quando o rename falha.
+  {
+    const dir = nextDir();
+    const target = join(dir, 'destino');
+    mkdirSync(target);
+    assert.throws(() => writeJsonAtomic(target, { ok: true }));
+    assert.deepEqual(readdirSync(dir).filter((name) => name.startsWith('destino.tmp-')), []);
+  }
+
+  // Lock corrompido falha; lock expirado com PID vivo é considerado obsoleto.
+  {
+    const runtimeDir = nextDir();
+    writeFileSync(join(runtimeDir, 'nightly.lock'), '{quebrado', 'utf8');
+    assert.throws(() => acquireLock(runtimeDir), (error) => error.code === 'LOCK_INVALID');
+  }
+  {
+    const runtimeDir = nextDir();
+    const old = new Date(Date.now() - 7 * 60 * 60 * 1000).toISOString();
+    writeJsonAtomic(join(runtimeDir, 'nightly.lock'), {
+      pid: process.pid,
+      token: 'antigo',
+      startedAt: old,
+    });
+    const lock = acquireLock(runtimeDir);
+    try {
+      assert.notEqual(lock.token, 'antigo');
+    } finally {
+      releaseLock(lock);
+    }
+    assert.ok(!existsSync(join(runtimeDir, 'nightly.lock')));
+  }
+
+  // Prontidão de config reporta apenas nomes de chaves ausentes.
+  {
+    const repoDir = nextDir();
+    const allKeys = ['formatura', 'turno', 'carga_diaria', 'inglês', 'senioridades', 'prioridades_areas'];
+    assert.deepEqual(collectMissingConfigKeys(repoDir), allKeys);
+    writeJsonAtomic(join(repoDir, 'config.local.json'), {
+      formatura: '2027',
+      turno: 'noite',
+      carga_diaria: '6h',
+      ingles: ['básico'],
+      senioridades: ['estagio'],
+      prioridades_areas: ['backend'],
+    });
+    assert.deepEqual(collectMissingConfigKeys(repoDir), []);
+
+    const runtimeDir = nextDir();
+    const result = await runNightly({
+      tasks: ['runtime-summary'],
+      runtimeDir,
+      repoRoot: repoDir,
+      run: true,
+      handleSignals: false,
+      registry: { 'runtime-summary': async () => ({ status: 'ok' }) },
+    });
+    assert.equal(result.exitCode, 0);
+    const latest = JSON.parse(readFileSync(join(runtimeDir, 'latest-summary.json'), 'utf8'));
+    assert.deepEqual(latest.missingConfigKeys, []);
+
+    writeJsonAtomic(join(repoDir, 'config.local.json'), { formatura: '2027' });
+    assert.deepEqual(collectMissingConfigKeys(repoDir), ['turno', 'carga_diaria', 'inglês', 'senioridades', 'prioridades_areas']);
+    writeFileSync(join(repoDir, 'config.local.json'), '{ invalido', 'utf8');
+    assert.deepEqual(collectMissingConfigKeys(repoDir), allKeys);
+  }
+
+  // Triagem ignora arquivos sensíveis, diretórios e extensões não-JSON.
+  {
+    const runtimeDir = nextDir();
+    const researchDir = nextDir();
+    writeFileSync(
+      join(researchDir, 'publicas.json'),
+      JSON.stringify([{ url: 'https://example.com/vaga/1', title: 'Vaga pública', sourceId: 's1' }]),
+      'utf8',
+    );
+    for (const [name, marker] of [
+      ['config.local.json', 'NAO_VAZAR_CONFIG'],
+      ['contato.local.json', 'NAO_VAZAR_CONTATO'],
+      ['app.local.json', 'NAO_VAZAR_LOCAL'],
+      ['.env.json', 'NAO_VAZAR_ENV'],
+      ['token.json', 'NAO_VAZAR_TOKEN'],
+      ['secret.json', 'NAO_VAZAR_SECRET'],
+      ['credential.json', 'NAO_VAZAR_CRED'],
+      ['cookie.json', 'NAO_VAZAR_COOKIE'],
+    ]) {
+      writeFileSync(
+        join(researchDir, name),
+        JSON.stringify([{ url: 'https://example.com/sensivel', title: marker }]),
+        'utf8',
+      );
+    }
+    writeFileSync(join(researchDir, 'notas.txt'), 'NAO_VAZAR_TXT', 'utf8');
+    mkdirSync(join(researchDir, 'dir.json'));
+
+    const result = await runNightly({
+      tasks: ['public-research-triage'],
+      runtimeDir,
+      researchDir,
+      run: true,
+      handleSignals: false,
+    });
+    assert.equal(result.exitCode, 0, JSON.stringify(result.events));
+    assert.equal(result.events[0].status, 'ok');
+    assert.equal(result.events[0].metrics.entries, 1);
+    const report = readFileSync(join(runtimeDir, `research-triage-${result.runId}.json`), 'utf8');
+    assert.match(report, /example\.com\/vaga\/1/);
+    assert.doesNotMatch(report, /NAO_VAZAR/);
+
+    writeFileSync(join(researchDir, 'invalida.json'), JSON.stringify({ title: 'sem url' }), 'utf8');
+    const runtimeDir2 = nextDir();
+    const second = await runNightly({
+      tasks: ['public-research-triage'],
+      runtimeDir: runtimeDir2,
+      researchDir,
+      run: true,
+      handleSignals: false,
+    });
+    assert.equal(second.exitCode, 1);
+    assert.equal(second.events[0].status, 'failed');
+    assert.equal(second.events[0].metrics.invalid, 1);
+  }
+
+  // Avaliação do leak-scan falha também para achados fora de third_party mesmo com warnings.
+  {
+    const base = (findings, code = 0, errors = 0) => evaluateLeakScanResult({
+      code,
+      stdout: JSON.stringify({ summary: { errors, warnings: findings.length }, findings }),
+    });
+    const onlyThirdParty = base([{ path: 'third_party/x.md', severity: 'warning' }]);
+    assert.equal(onlyThirdParty.status, 'ok');
+    assert.equal(onlyThirdParty.metrics.outsideThirdParty, 0);
+    const outside = base([{ path: 'career-tools/x.mjs', severity: 'warning' }]);
+    assert.equal(outside.status, 'failed');
+    assert.match(outside.reason, /fora de third_party/);
+    assert.equal(outside.metrics.outsideThirdParty, 1);
+    const withErrors = base([{ path: 'third_party/x.md', severity: 'error' }], 1, 1);
+    assert.equal(withErrors.status, 'failed');
+    assert.equal(base([], 2, 0).status, 'failed');
+    const invalidJson = evaluateLeakScanResult({ code: 0, stdout: 'não-json' });
+    assert.equal(invalidJson.status, 'failed');
+    assert.match(invalidJson.reason, /JSON válido/);
+  }
+
+  // Encerramento de árvore de processo filho não deixa o processo pendurado.
+  {
+    await new Promise((resolvePromise, rejectPromise) => {
+      const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      });
+      const timer = setTimeout(() => {
+        try { child.kill('SIGKILL'); } catch { /* já encerrado */ }
+        rejectPromise(new Error('processo filho não encerrou após terminateChildTree'));
+      }, 5_000);
+      child.once('error', (error) => {
+        clearTimeout(timer);
+        rejectPromise(error);
+      });
+      child.once('spawn', () => terminateChildTree(child));
+      child.once('close', () => {
+        clearTimeout(timer);
+        resolvePromise();
+      });
+    });
+  }
 
   console.log('test_nightly_run: ok');
 } finally {

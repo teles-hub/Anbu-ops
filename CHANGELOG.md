@@ -18,6 +18,10 @@ Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue
 - `AGENTS.md` documenta os três níveis, os bloqueios absolutos, o escopo das permissões OpenCode, a ausência de limite nativo de concorrência verificado e o contrato do runner noturno.
 - A CI passa a incluir `test_nightly_run.mjs`, totalizando 16 suítes.
 
+### Fixed
+
+- Auditoria v1.2: política de autonomia normaliza caminhos relativos/absolutos/UNC/`file://` e bloqueia metacaracteres de shell; permissões OpenCode negam `config.local.json` e `contato.local.json` da raiz; `nightly-run.mjs` ganhou retry/limpeza em escrita atômica, lock com idade/retry, término de árvore de processo no Windows, falha para achados fora de `third_party/`, filtro de arquivos sensíveis na triagem, validação numérica de flags e prontidão de chaves sem valores; exemplos/docs alinhados à raiz.
+
 ### Known Issues
 
 - O limite nativo de concorrência de subagentes do OpenCode e o PR `#63227` permanecem não verificados nesta instalação; a garantia de execução única é procedural e, no runner noturno, por lock local.

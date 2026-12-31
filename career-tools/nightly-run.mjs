@@ -19,7 +19,7 @@ import {
   writeSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { decide, NIGHTLY_ALLOWED_TASKS } from './autonomy-policy.mjs';
@@ -49,6 +49,7 @@ export const DEFAULT_SCHEDULE = Object.freeze({
 });
 
 const VALID_STATUSES = new Set(['ok', 'blocked', 'failed', 'timeout', 'interrupted']);
+const LOCK_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
 function isPlainObject(value) {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -62,19 +63,53 @@ function displayRelativePath(target, root) {
 
 export function redactForLog(value, repoRoot = REPO_ROOT, runtimeDir = '') {
   let text = value instanceof Error ? value.message : String(value ?? '');
-  if (runtimeDir) text = text.split(runtimeDir).join('<runtime>');
-  text = text.split(repoRoot).join('<repo>');
+  if (runtimeDir) {
+    text = text.split(runtimeDir).join('<runtime>');
+    text = text.split(runtimeDir.replaceAll('\\', '/')).join('<runtime>');
+  }
+  if (repoRoot) {
+    text = text.split(repoRoot).join('<repo>');
+    text = text.split(repoRoot.replaceAll('\\', '/')).join('<repo>');
+  }
+  text = text.replace(/file:\/\/\/[^\s)]+/gi, '[file-url]');
+  text = text.replace(/(?<![A-Za-z])[A-Za-z]:[\\/][^\s:'")]+/g, '[path]');
+  text = text.replace(/\\\\[^\s\\/]+[\\/][^\s]+/g, '[unc-path]');
   text = text.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[email]');
   text = text.replace(/\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b/g, '[cpf]');
   text = text.replace(/\b(?:\+?55\s?)?(?:\(?\d{2}\)?\s?)?\d{4,5}-?\d{4}\b/g, '[telefone]');
-  return text.slice(0, 500);
+  return text.slice(0, 800);
+}
+
+function markdownSafe(value) {
+  return redactForLog(value).replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+function renameWithRetry(tmp, target) {
+  const delays = [25, 50, 100, 200];
+  let lastError = null;
+  for (let attempt = 0; attempt <= delays.length; attempt += 1) {
+    try {
+      renameSync(tmp, target);
+      return;
+    } catch (error) {
+      lastError = error;
+      if (!['EPERM', 'EBUSY', 'EACCES'].includes(error?.code) || attempt === delays.length) break;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delays[attempt]);
+    }
+  }
+  throw lastError;
 }
 
 export function writeJsonAtomic(filePath, value) {
   mkdirSync(dirname(filePath), { recursive: true });
   const tmp = `${filePath}.tmp-${process.pid}-${Date.now()}-${randomUUID()}`;
-  writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
-  renameSync(tmp, filePath);
+  try {
+    writeFileSync(tmp, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
+    renameWithRetry(tmp, filePath);
+  } catch (error) {
+    try { unlinkSync(tmp); } catch { /* arquivo temporário pode não existir */ }
+    throw error;
+  }
 }
 
 function appendJsonl(filePath, entry) {
@@ -102,42 +137,66 @@ export function acquireLock(runtimeDir, { now = new Date(), pid = process.pid } 
     scope: 'anbu-nightly',
   };
 
-  let fd;
-  try {
-    fd = openSync(lockPath, 'wx');
-  } catch (error) {
-    if (error?.code !== 'EEXIST') throw error;
-
-    let existing;
+  let lastError = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    let fd;
     try {
-      existing = JSON.parse(readFileSync(lockPath, 'utf8'));
-    } catch {
-      const invalid = new Error('Lock inválido ou corrompido; remoção manual necessária.');
-      invalid.code = 'LOCK_INVALID';
-      throw invalid;
+      fd = openSync(lockPath, 'wx');
+    } catch (error) {
+      if (error?.code !== 'EEXIST') throw error;
+      lastError = error;
+
+      let existing = null;
+      let readError = null;
+      for (let readAttempt = 0; readAttempt < 3; readAttempt += 1) {
+        try {
+          existing = JSON.parse(readFileSync(lockPath, 'utf8'));
+          readError = null;
+          break;
+        } catch (error) {
+          readError = error;
+          if (error?.code === 'ENOENT') break;
+          Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+        }
+      }
+      if (readError?.code === 'ENOENT') continue;
+      if (!isPlainObject(existing)) {
+        const invalid = new Error('Lock inválido ou corrompido; remoção manual necessária.');
+        invalid.code = 'LOCK_INVALID';
+        throw invalid;
+      }
+
+      const startedMs = Date.parse(existing?.startedAt || '');
+      const expired = Number.isFinite(startedMs) && (now.getTime() - startedMs) > LOCK_MAX_AGE_MS;
+      if (!expired && isProcessAlive(existing?.pid)) {
+        const active = new Error('Execução noturna já está ativa.');
+        active.code = 'LOCK_ACTIVE';
+        active.lockPid = existing.pid;
+        throw active;
+      }
+
+      try {
+        unlinkSync(lockPath);
+      } catch (unlinkError) {
+        if (unlinkError?.code !== 'ENOENT') throw unlinkError;
+      }
+      continue;
     }
 
-    if (isProcessAlive(existing?.pid)) {
-      const active = new Error('Execução noturna já está ativa.');
-      active.code = 'LOCK_ACTIVE';
-      active.lockPid = existing.pid;
-      throw active;
+    try {
+      writeSync(fd, `${JSON.stringify(lock, null, 2)}\n`, 'utf8');
+    } catch (error) {
+      try { closeSync(fd); } catch { /* descritor já fechado */ }
+      try { unlinkSync(lockPath); } catch { /* melhor esforço */ }
+      throw error;
     }
-
-    unlinkSync(lockPath);
-    fd = openSync(lockPath, 'wx');
-  }
-
-  try {
-    writeSync(fd, `${JSON.stringify(lock, null, 2)}\n`, 'utf8');
-  } catch (error) {
     closeSync(fd);
-    try { unlinkSync(lockPath); } catch { /* melhor esforço */ }
-    throw error;
+    return { ...lock, lockPath };
   }
-  closeSync(fd);
 
-  return { ...lock, lockPath };
+  const contention = new Error('Não foi possível adquirir o lock após contenção simultânea.');
+  contention.code = lastError?.code || 'LOCK_CONTENTION';
+  throw contention;
 }
 
 export function releaseLock(lock) {
@@ -148,6 +207,24 @@ export function releaseLock(lock) {
   } catch {
     // Lock pode ter sido removido por limpeza externa; nunca derruba o resumo.
   }
+}
+
+export function terminateChildTree(child) {
+  if (!child || !Number.isInteger(child.pid)) return;
+  if (process.platform === 'win32') {
+    try {
+      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], {
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+      killer.on('error', () => {});
+    } catch {
+      // taskkill indisponível; tenta o encerramento direto abaixo.
+    }
+    try { child.kill('SIGTERM'); } catch { /* processo já encerrado */ }
+    return;
+  }
+  try { child.kill('SIGTERM'); } catch { /* processo já encerrado */ }
 }
 
 function spawnCaptured(command, args, { cwd, env = process.env, signal } = {}) {
@@ -173,11 +250,7 @@ function spawnCaptured(command, args, { cwd, env = process.env, signal } = {}) {
     signal?.addEventListener(
       'abort',
       () => {
-        try {
-          child.kill('SIGTERM');
-        } catch {
-          // Processo já encerrado.
-        }
+        terminateChildTree(child);
       },
       { once: true },
     );
@@ -234,14 +307,7 @@ function executeTask(handler, context, timeoutMs, globalSignal) {
   });
 }
 
-async function runLeakScanTask(ctx) {
-  const script = join(ctx.repoRoot, 'career-tools', 'leak-scan.mjs');
-  const result = await spawnCaptured(
-    process.execPath,
-    [script, '--root', ctx.repoRoot, '--json'],
-    { cwd: ctx.repoRoot, signal: ctx.signal },
-  );
-
+export function evaluateLeakScanResult(result) {
   let parsed;
   try {
     parsed = JSON.parse(result.stdout);
@@ -260,15 +326,31 @@ async function runLeakScanTask(ctx) {
   }).length;
 
   const errors = Number(parsed.summary?.errors || 0);
+  const ok = result.code === 0 && errors === 0 && outsideThirdParty === 0;
+  let reason;
+  if (errors > 0) reason = `leak-scan encontrou ${errors} erro(s).`;
+  else if (outsideThirdParty > 0) reason = `leak-scan encontrou ${outsideThirdParty} achado(s) fora de third_party/.`;
+  else if (result.code !== 0) reason = `leak-scan terminou com exit ${result.code}.`;
+
   return {
-    status: result.code === 0 && errors === 0 ? 'ok' : 'failed',
-    reason: errors > 0 ? `leak-scan encontrou ${errors} erro(s).` : undefined,
+    status: ok ? 'ok' : 'failed',
+    reason,
     metrics: {
       exitCode: result.code,
       summary: parsed.summary || null,
       outsideThirdParty,
     },
   };
+}
+
+async function runLeakScanTask(ctx) {
+  const script = join(ctx.repoRoot, 'career-tools', 'leak-scan.mjs');
+  const result = await spawnCaptured(
+    process.execPath,
+    [script, '--root', ctx.repoRoot, '--json'],
+    { cwd: ctx.repoRoot, signal: ctx.signal },
+  );
+  return evaluateLeakScanResult(result);
 }
 
 async function runTestsTask(ctx) {
@@ -339,11 +421,11 @@ export function writeRuntimeSummary(runtimeDir) {
     '# Resumo da execução noturna',
     '',
     `- Execuções agregadas: ${runs}`,
-    `- Status: ${Object.entries(statusCounts).map(([k, v]) => `${k}=${v}`).join(', ') || 'nenhum'}`,
+    `- Status: ${Object.entries(statusCounts).map(([k, v]) => `${markdownSafe(k)}=${Number(v) || 0}`).join(', ') || 'nenhum'}`,
     '',
     '## Tarefas',
     ...Object.entries(taskCounts).map(([task, counts]) =>
-      `- ${task}: ok=${counts.ok || 0}, blocked=${counts.blocked || 0}, failed=${counts.failed || 0}, timeout=${counts.timeout || 0}, interrupted=${counts.interrupted || 0}`),
+      `- ${markdownSafe(task)}: ok=${counts.ok || 0}, blocked=${counts.blocked || 0}, failed=${counts.failed || 0}, timeout=${counts.timeout || 0}, interrupted=${counts.interrupted || 0}`),
     '',
   ].join('\n');
   writeFileSync(join(runtimeDir, 'runtime-summary.md'), markdown, 'utf8');
@@ -364,6 +446,18 @@ function isHttpUrl(value) {
   }
 }
 
+function isSensitiveResearchFile(name) {
+  const lower = String(name || '').toLowerCase();
+  return lower.startsWith('.env')
+    || lower === 'config.local.json'
+    || lower === 'contato.local.json'
+    || lower.includes('.local.')
+    || lower.includes('secret')
+    || lower.includes('token')
+    || lower.includes('credential')
+    || lower.includes('cookie');
+}
+
 function runResearchTriageTask(ctx) {
   const researchDir = ctx.researchDir || join(ctx.runtimeDir, 'research-inbox');
   if (!existsSync(researchDir)) {
@@ -375,7 +469,10 @@ function runResearchTriageTask(ctx) {
     };
   }
 
-  const files = readdirSync(researchDir).filter((name) => name.endsWith('.json')).sort();
+  const files = readdirSync(researchDir, { withFileTypes: true })
+    .filter((entry) => entry.isFile() && entry.name.endsWith('.json') && !isSensitiveResearchFile(entry.name))
+    .map((entry) => entry.name)
+    .sort();
   const entries = [];
   const invalid = [];
 
@@ -453,7 +550,7 @@ export function buildSchedulePlan(custom = {}) {
 function scheduleScriptToken() {
   const home = homedir();
   const rel = relative(home, REPO_ROOT);
-  if (rel && !rel.startsWith('..')) return join('%USERPROFILE%', rel, 'career-tools', 'nightly-run.mjs');
+  if (rel && !rel.startsWith('..') && !isAbsolute(rel)) return join('%USERPROFILE%', rel, 'career-tools', 'nightly-run.mjs');
   return join('<repo>', 'career-tools', 'nightly-run.mjs');
 }
 
@@ -473,6 +570,37 @@ function installProcessSignals(controller) {
     process.removeListener('SIGINT', onInt);
     process.removeListener('SIGTERM', onTerm);
   };
+}
+
+export const CONFIG_REQUIRED_KEYS = Object.freeze([
+  'formatura',
+  'turno',
+  'carga_diaria',
+  'inglês',
+  'senioridades',
+  'prioridades_areas',
+]);
+
+function hasConfigValue(value) {
+  if (value === undefined || value === null) return false;
+  if (typeof value === 'string') return value.trim().length > 0;
+  if (Array.isArray(value)) return value.length > 0;
+  return true;
+}
+
+// Reporta apenas nomes de chaves críticas ausentes; nunca lê nem expõe valores.
+export function collectMissingConfigKeys(repoRoot = REPO_ROOT) {
+  let config = {};
+  try {
+    const parsed = JSON.parse(readFileSync(join(repoRoot, 'config.local.json'), 'utf8'));
+    if (isPlainObject(parsed)) config = parsed;
+  } catch {
+    // Config ausente ou inválido: todas as chaves críticas ficam pendentes.
+  }
+  return CONFIG_REQUIRED_KEYS.filter((key) => {
+    if (key === 'inglês' && hasConfigValue(config.ingles)) return false;
+    return !hasConfigValue(config[key]);
+  });
 }
 
 const EXIT_CODE_FOR_STATUS = Object.freeze({
@@ -501,6 +629,9 @@ export async function runNightly(options = {}) {
   if (tasks.length === 0) tasks = [...DEFAULT_SCHEDULE.tasks];
   tasks = [...new Set(tasks)];
 
+  const missingConfigKeys = Array.isArray(options.missingConfigKeys)
+    ? options.missingConfigKeys.map(String)
+    : collectMissingConfigKeys(repoRoot);
   const taskTimeoutMs = Number(options.timeoutMs) > 0 ? Number(options.timeoutMs) : null;
   const globalTimeoutMs = Number(options.globalTimeoutMs) > 0
     ? Number(options.globalTimeoutMs)
@@ -520,6 +651,7 @@ export async function runNightly(options = {}) {
       runtime: displayRelativePath(runtimeDir, repoRoot),
       schedule: buildSchedulePlan(options.schedule),
       tasks: plan,
+      missingConfigKeys,
     };
   }
 
@@ -680,7 +812,7 @@ export async function runNightly(options = {}) {
         'Nenhuma candidatura, publicação ou mensagem é enviada pelo runner.',
         'Pesquisa pública local exige revisão humana, posting-guard, commute e Top 3–5.',
       ],
-      missingConfigKeys: options.missingConfigKeys || [],
+      missingConfigKeys,
     };
 
     try {
@@ -695,7 +827,7 @@ export async function runNightly(options = {}) {
         `- Fim: ${finishedAt}`,
         '',
         '## Tarefas',
-        ...events.map((event) => `- ${event.task}: ${event.status} (${event.durationMs}ms)${event.reason ? ` — ${event.reason}` : ''}`),
+        ...events.map((event) => `- ${markdownSafe(event.task)}: ${event.status} (${event.durationMs}ms)${event.reason ? ` — ${markdownSafe(event.reason)}` : ''}`),
         '',
         '## Decisão humana',
         ...summary.humanDecisions.map((line) => `- ${line}`),
@@ -751,6 +883,11 @@ function parseCliArgs(argv) {
     if (value === undefined || value.startsWith('--')) throw new Error(`Flag ${flag} exige valor.`);
     return value;
   };
+  const takePositiveNumber = (raw, flag) => {
+    const value = Number(raw);
+    if (!Number.isFinite(value) || value <= 0) throw new Error(`Flag ${flag} exige número positivo.`);
+    return value;
+  };
 
   for (let i = 2; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -766,10 +903,10 @@ function parseCliArgs(argv) {
     else if (arg.startsWith('--runtime-dir=')) args.runtimeDir = arg.slice('--runtime-dir='.length);
     else if (arg === '--research-dir') { args.researchDir = takeValue(i, arg); i += 1; }
     else if (arg.startsWith('--research-dir=')) args.researchDir = arg.slice('--research-dir='.length);
-    else if (arg === '--timeout-ms') { args.timeoutMs = Number(takeValue(i, arg)); i += 1; }
-    else if (arg.startsWith('--timeout-ms=')) args.timeoutMs = Number(arg.split('=')[1]);
-    else if (arg === '--global-timeout-ms') { args.globalTimeoutMs = Number(takeValue(i, arg)); i += 1; }
-    else if (arg.startsWith('--global-timeout-ms=')) args.globalTimeoutMs = Number(arg.split('=')[1]);
+    else if (arg === '--timeout-ms') { args.timeoutMs = takePositiveNumber(takeValue(i, arg), arg); i += 1; }
+    else if (arg.startsWith('--timeout-ms=')) args.timeoutMs = takePositiveNumber(arg.slice('--timeout-ms='.length), '--timeout-ms');
+    else if (arg === '--global-timeout-ms') { args.globalTimeoutMs = takePositiveNumber(takeValue(i, arg), arg); i += 1; }
+    else if (arg.startsWith('--global-timeout-ms=')) args.globalTimeoutMs = takePositiveNumber(arg.slice('--global-timeout-ms='.length), '--global-timeout-ms');
     else if (arg === '--schedule-config') { args.scheduleConfig = takeValue(i, arg); i += 1; }
     else if (arg.startsWith('--schedule-config=')) args.scheduleConfig = arg.slice('--schedule-config='.length);
     else throw new Error(`Flag desconhecida: ${arg}`);
@@ -820,7 +957,7 @@ async function main() {
     const statusLabel = result.dryRun ? 'dry-run' : result.status;
     process.stdout.write(`nightly-run: status=${statusLabel} exit=${result.exitCode} run=${result.runId || 'dry-run'} runtime=${result.runtime}\n`);
     for (const event of result.events || []) {
-      process.stdout.write(`- ${event.task}: ${event.status} (${event.durationMs}ms)${event.reason ? ` — ${event.reason}` : ''}\n`);
+      process.stdout.write(`- ${markdownSafe(event.task)}: ${event.status} (${event.durationMs}ms)${event.reason ? ` — ${markdownSafe(event.reason)}` : ''}\n`);
     }
     if (result.dryRun) {
       process.stdout.write('Modo dry-run: nenhuma tarefa foi executada. Use --run para execução local.\n');
