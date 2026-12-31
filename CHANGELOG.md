@@ -2,6 +2,32 @@
 
 Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue datas de release e agrupa Added, Changed, Fixed e Known Issues.
 
+## Unreleased — 1.2.0 em desenvolvimento
+
+### Added
+
+- `autonomy-policy.mjs`: política determinística de três níveis (Assistido, Supervisionado e Autônomo restrito) com decisões `allow`/`ask`/`deny`, bloqueios de PII/segredos, ações externas, comandos destrutivos e tarefas noturnas allowlistadas.
+- `opencode-permissions.mjs`: schema conservador de permissões do OpenCode, merge profundo seguro e parser com erro explícito para JSON inválido.
+- `sync-agents.mjs`: passa a gerir o objeto `permission` no `opencode.json` ignorado do projeto, sem alterar o config global do usuário.
+- Testes para a política de autonomia e para o merge/parser de permissões.
+- `nightly-run.mjs`: runner noturno local restrito ao Nível 3, com allowlist de tarefas, dry-run padrão, lock atômico/PID stale, timeouts por tarefa/global, cancelamento de filho, logs JSONL, resumos JSON/Markdown sem PII e `--print-schedule` sem registro no Agendador.
+- Testes dedicados do runner para tarefa fora da allowlist, lock ativo/stale, timeout, cancelamento, erro, dry-run, triagem local e schedule.
+
+### Changed
+
+- `AGENTS.md` documenta os três níveis, os bloqueios absolutos, o escopo das permissões OpenCode, a ausência de limite nativo de concorrência verificado e o contrato do runner noturno.
+- A CI passa a incluir `test_nightly_run.mjs`, totalizando 16 suítes.
+
+### Fixed
+
+- Auditoria v1.2: política de autonomia normaliza caminhos relativos/absolutos/UNC/`file://` e bloqueia metacaracteres de shell; permissões OpenCode negam `config.local.json` e `contato.local.json` da raiz; `nightly-run.mjs` ganhou retry/limpeza em escrita atômica, lock com idade/retry, término de árvore de processo no Windows, falha para achados fora de `third_party/`, filtro de arquivos sensíveis na triagem, validação numérica de flags e prontidão de chaves sem valores; exemplos/docs alinhados à raiz.
+
+### Known Issues
+
+- O limite nativo de concorrência de subagentes do OpenCode e o PR `#63227` permanecem não verificados nesta instalação; a garantia de execução única é procedural e, no runner noturno, por lock local.
+- O registro real no Agendador do Windows continua fora do escopo automático; o runner só simula ou imprime o schedule até opt-in explícito.
+- `public-research-triage` é uma triagem local de entradas públicas já salvas; não faz busca em rede, fetch automático, candidatura ou contato.
+
 ## [1.1.0] - 2026-12-31
 
 ### Added

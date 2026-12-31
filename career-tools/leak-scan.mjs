@@ -5,7 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { basename, extname, relative, resolve, sep } from 'node:path';
+import { basename, extname, isAbsolute, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -298,6 +298,12 @@ function isGitIgnored(root, rel, cache) {
   return ignored;
 }
 
+export function relativeFileLabel(root, file, pathApi = { relative, isAbsolute, basename, sep }) {
+  const relInside = pathApi.relative(root, file).split(pathApi.sep).join('/');
+  const outside = !relInside || pathApi.isAbsolute(relInside) || relInside === '..' || relInside.startsWith('../');
+  return outside ? pathApi.basename(file) : relInside;
+}
+
 function main() {
   let options;
   try { options = parseArgs(process.argv.slice(2)); }
@@ -319,8 +325,7 @@ function main() {
     let text;
     try { text = readFileSync(options.file, 'utf8'); }
     catch { process.stderr.write('leak-scan: não foi possível ler o arquivo informado em --file.\n'); process.exit(2); }
-    const relInside = relative(SCRIPT_ROOT, options.file).split(sep).join('/');
-    const rel = relInside && !relInside.startsWith('../') ? relInside : basename(options.file);
+    const rel = relativeFileLabel(SCRIPT_ROOT, options.file);
     const findings = [];
     const warnings = [];
     for (const finding of scanText(text, rel, allowlist, rules)) {
@@ -423,4 +428,8 @@ function main() {
   process.exitCode = findings.length || (options.strict && warnings.length) ? 1 : 0;
 }
 
-main();
+function isMain() {
+  if (!process.argv[1]) return false;
+  return resolve(process.argv[1]).toLowerCase() === fileURLToPath(import.meta.url).toLowerCase();
+}
+if (isMain()) main();

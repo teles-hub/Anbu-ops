@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compila currículo JSON em HTML local offline e PDF via Chromium headless, sem dependências npm.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -196,12 +196,27 @@ function fillPartial(partialText, values, present = {}) {
   return fill(body).trim();
 }
 
-function rewriteFontUrls(html, htmlOutAbs) {
+export function rewriteFontUrls(html, htmlOutAbs, deps = {}) {
+  const pathApi = deps.pathApi || { basename, dirname, isAbsolute, join, relative, resolve };
+  const fontsDir = deps.fontsDir || FONTS_DIR;
+  const exists = deps.exists || existsSync;
+  const mkdir = deps.mkdir || ((dir) => mkdirSync(dir, { recursive: true }));
+  const copyFile = deps.copyFile || copyFileSync;
   return html.replace(/url\(\s*(['"]?)\.\/fonts\/([A-Za-z0-9._-]+\.woff2)\1\s*\)/g, (_, _quote, file) => {
-    const fontAbs = join(FONTS_DIR, file);
-    if (!existsSync(fontAbs)) throw new Error(`fonte local ausente: ${file}`);
-    const rel = relative(dirname(resolve(htmlOutAbs)), fontAbs);
-    if (isAbsolute(rel)) throw new Error('saída em volume diferente do repositório impede caminho relativo de fonte');
+    const fontAbs = pathApi.join(fontsDir, file);
+    const fromFonts = pathApi.relative(pathApi.resolve(fontsDir), pathApi.resolve(fontAbs));
+    if (pathApi.basename(fontAbs) !== file || !fromFonts || fromFonts === '..' || fromFonts.startsWith(`..${pathApi.sep}`) || pathApi.isAbsolute(fromFonts)) {
+      throw new Error(`fonte fora do diretório local: ${file}`);
+    }
+    if (!exists(fontAbs)) throw new Error(`fonte local ausente: ${file}`);
+    const outDir = pathApi.dirname(pathApi.resolve(htmlOutAbs));
+    const rel = pathApi.relative(outDir, fontAbs);
+    if (pathApi.isAbsolute(rel)) {
+      const fontsOutDir = pathApi.join(outDir, 'fonts');
+      mkdir(fontsOutDir);
+      copyFile(fontAbs, pathApi.join(fontsOutDir, file));
+      return `url('fonts/${file}')`;
+    }
     const posixRel = rel.split('\\').join('/');
     return `url('${posixRel.startsWith('.') ? posixRel : `./${posixRel}`}')`;
   });
@@ -826,30 +841,48 @@ function writeAtomic(filePath, data, force) {
   }
 }
 
-function findBrowser(explicit) {
+export function findBrowser(explicit, { platform = process.platform, env = process.env, exists = existsSync } = {}) {
   if (explicit) {
-    if (!existsSync(explicit)) throw new Error('navegador informado em --browser não encontrado');
+    if (!exists(explicit)) throw new Error('navegador informado em --browser não encontrado');
     return explicit;
   }
-  const envBrowser = process.env.ANBU_BROWSER;
+  const envBrowser = env.ANBU_BROWSER;
   if (envBrowser) {
-    if (!existsSync(envBrowser)) throw new Error('ANBU_BROWSER aponta para caminho inexistente');
+    if (!exists(envBrowser)) throw new Error('ANBU_BROWSER aponta para caminho inexistente');
     return envBrowser;
   }
-  const pf = process.env.ProgramFiles || 'C:\\Program Files';
-  const pf86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
-  const local = process.env.LOCALAPPDATA || '';
-  const candidates = [
-    join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-    join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
-    ...(local ? [join(local, 'Google', 'Chrome', 'Application', 'chrome.exe')] : []),
-    join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-    join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
-    join(pf, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
-    join(pf86, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
-  ];
+  const candidates = [];
+  if (platform === 'win32') {
+    const pf = env.ProgramFiles || 'C:\\Program Files';
+    const pf86 = env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
+    const local = env.LOCALAPPDATA || '';
+    candidates.push(
+      join(pf, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      join(pf86, 'Google', 'Chrome', 'Application', 'chrome.exe'),
+      ...(local ? [join(local, 'Google', 'Chrome', 'Application', 'chrome.exe')] : []),
+      join(pf, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      join(pf86, 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+      join(pf, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+      join(pf86, 'BraveSoftware', 'Brave-Browser', 'Application', 'brave.exe'),
+    );
+  } else if (platform === 'darwin') {
+    candidates.push(
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+    );
+  } else {
+    candidates.push(
+      '/usr/bin/google-chrome',
+      '/usr/bin/google-chrome-stable',
+      '/usr/bin/chromium',
+      '/usr/bin/chromium-browser',
+      '/snap/bin/chromium',
+    );
+  }
   for (const candidate of candidates) {
-    if (candidate && existsSync(candidate)) return candidate;
+    if (candidate && exists(candidate)) return candidate;
   }
   throw new Error('nenhum navegador Chromium encontrado (Chrome/Edge/Brave)');
 }
