@@ -7,7 +7,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import {
-  buildContactItems, findFormatViolations, findMarkdownArtifacts, findOfflineViolations,
+  buildContactItems, findBrowser, findFormatViolations, findMarkdownArtifacts, findOfflineViolations,
   inspectPdfPageSize, normalizeContactItem, selectCompactLayout,
 } from './pdf-cv.mjs';
 import { checkFacts, extractClaims, extractText } from './check-facts-ptbr.mjs';
@@ -716,6 +716,40 @@ function scenario17PageSizeGuard() {
   notes.push('17: guard de MediaBox A4/Letter/outro/inválido validado offline');
 }
 
+function scenario18BrowserResolution() {
+  const linuxCandidates = [
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
+    '/snap/bin/chromium',
+  ];
+  const macCandidates = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+  ];
+  const only = (...paths) => (candidate) => paths.includes(candidate);
+  for (const candidate of linuxCandidates) {
+    assert.equal(findBrowser(undefined, { platform: 'linux', env: {}, exists: only(candidate) }), candidate);
+  }
+  assert.equal(findBrowser(undefined, { platform: 'linux', env: {}, exists: only(linuxCandidates[3], linuxCandidates[0]) }), linuxCandidates[0]);
+  for (const candidate of macCandidates) {
+    assert.equal(findBrowser(undefined, { platform: 'darwin', env: {}, exists: only(candidate) }), candidate);
+  }
+  assert.equal(
+    findBrowser(undefined, { platform: 'linux', env: { ANBU_BROWSER: '/opt/custom/chrome' }, exists: only('/opt/custom/chrome', linuxCandidates[0]) }),
+    '/opt/custom/chrome',
+  );
+  assert.equal(
+    findBrowser('/opt/explicit/chrome', { platform: 'linux', env: { ANBU_BROWSER: '/opt/custom/chrome' }, exists: only('/opt/explicit/chrome', '/opt/custom/chrome') }),
+    '/opt/explicit/chrome',
+  );
+  assert.throws(() => findBrowser(undefined, { platform: 'linux', env: {}, exists: () => false }), /nenhum navegador Chromium/);
+  notes.push('18: resolução POSIX/macOS e prioridade de ANBU_BROWSER validadas sem executar navegador');
+}
+
 let failure = null;
 try {
   scenario1HappyPdf();
@@ -735,6 +769,7 @@ try {
   scenario15FormatContactAndMetaGuards();
   scenario16AutoFallbackToLimite();
   scenario17PageSizeGuard();
+  scenario18BrowserResolution();
 } catch (error) {
   failure = error;
 } finally {

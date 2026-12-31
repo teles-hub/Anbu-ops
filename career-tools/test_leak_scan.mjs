@@ -4,8 +4,9 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { relativeFileLabel } from './leak-scan.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const scanner = join(here, 'leak-scan.mjs');
@@ -282,6 +283,15 @@ try {
   assert.equal(result.status, 2, result.stdout + result.stderr);
   result = run('--history-range=--all');
   assert.equal(result.status, 2, result.stdout + result.stderr);
+
+  // Regressão cross-drive: caminho absoluto de outro drive não pode virar relativo dentro do repo.
+  const winRoot = 'D:\\a\\Anbu-ops\\Anbu-ops';
+  assert.equal(relativeFileLabel(winRoot, 'C:\\Users\\runner\\Temp\\single-file.txt', win32), 'single-file.txt');
+  assert.equal(relativeFileLabel(winRoot, 'Q:\\Temp\\single-file.txt', win32), 'single-file.txt');
+  assert.equal(relativeFileLabel(winRoot, win32.join(winRoot, 'career-data', 'sample.txt'), win32), 'career-data/sample.txt');
+  assert.equal(relativeFileLabel(winRoot, 'D:\\a\\Anbu-ops\\outside.txt', win32), 'outside.txt');
+  assert.equal(relativeFileLabel('C:\\repo\\sub', 'C:\\repo', win32), 'repo');
+  assert.equal(relativeFileLabel('C:\\repo', 'C:\\repo', win32), 'repo');
 
   // --file escaneia um arquivo único sem percorrer diretório ou histórico.
   const singleDirty = join(root, 'single-file.txt');
