@@ -2,13 +2,13 @@
 
 [![Node.js 22](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![License: MIT](https://img.shields.io/badge/License-MIT-0A7F42?logo=opensourceinitiative&logoColor=white)](LICENSE) [![CI](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml)
 
-[![Version](https://img.shields.io/badge/Version-1.2.0-16A34A)](#status-e-roadmap) [![Status](https://img.shields.io/badge/Status-stable-brightgreen)](#status-e-roadmap) ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Ubuntu-0078D6?logo=windows&logoColor=white)
+[![Version](https://img.shields.io/badge/Version-1.3.0-16A34A)](#status-e-roadmap) [![Status](https://img.shields.io/badge/Status-stable-brightgreen)](#status-e-roadmap) ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Ubuntu-0078D6?logo=windows&logoColor=white)
 
 ## Visão geral
 
 Candidaturas em tecnologia envolvem triagem repetitiva de vagas e cuidado com dados pessoais. O Anbu-ops reúne scripts locais e instruções para agentes de IA para levar uma vaga pública até um currículo final (Markdown ou PDF A4 local), revisado e com o contato injetado apenas na etapa final local. O fluxo combina pesquisa/importação offline por padrão, `posting-guard`, histórico local de vagas, classificação de trajeto, humanização, checagem de fatos, varredura de vazamentos e compilação PDF local zero-npm — com checkpoint humano antes de gerar o currículo e candidatura sempre manual.
 
-O projeto é local-first, sem dependências npm, sem scraping autenticado e sem candidatura automática. A versão estável `1.2.0` (tag `v1.2.0`, 2026-12-31) consolida autonomia em três níveis, permissões OpenCode sincronizadas e runner noturno restrito; a CI matricial Ubuntu + Windows executa 16 suítes por SO (32/32 checks) no Node 22 e Python 3.12. O endurecimento operacional da `1.1.0` e o histórico anterior permanecem documentados; as tags antigas `v0.2.3`, `v0.3.0`, `v1.0.0` e `v1.1.0` estão preservadas. A `v1.3` (módulo visual LinkedIn) está em validação na branch `feat/v1.3-linkedin-visual`, sem merge ou tag: amplia a cobertura de testes do `linkedin-draft`/`li-human` e mantém a publicação manual.
+O projeto é local-first, sem dependências npm, sem scraping autenticado e sem candidatura automática. A versão estável `1.3.0` (release de 2026-12-31) amplia a cobertura de testes reais do módulo visual LinkedIn — `hashtag-wall`, preservação de URLs, modo before/after do `detect.py` e bordas do `linkedin-draft` — mantendo a publicação manual; a `1.2.0` (tag `v1.2.0`) consolida autonomia em três níveis, permissões OpenCode sincronizadas e runner noturno restrito, com CI matricial Ubuntu + Windows de 16 suítes por SO (32/32 checks) no Node 22 e Python 3.12. O endurecimento operacional da `1.1.0` e o histórico anterior permanecem documentados; as tags `v0.2.3`, `v0.3.0`, `v1.0.0`, `v1.1.0` e `v1.2.0` estão preservadas.
 
 **[English](README-EN.md)** · **[Segurança e privacidade](docs/SEGURANCA.md)** · **[Licença](LICENSE)**
 
@@ -145,7 +145,15 @@ Tarefas allowlistadas: `tests`, `leak-scan`, `runtime-summary` e `public-researc
 
 ## Status e roadmap
 
-**Versão estável:** `1.2.0` (release em 2026-12-31) · **Tags anteriores:** `v1.1.0` (2026-12-31) e `v1.0.0` (2026-12-30) · **Status:** `Stable` na tag `v1.2.0`; CI verde 32/32 em Ubuntu + Windows (Node 22.24.0; Python 3.12.16/3.12.10).
+**Versão estável:** `1.3.0` (release de 2026-12-31) · **Tags anteriores:** `v1.2.0` e `v1.1.0` (2026-12-31) e `v1.0.0` (2026-12-30) · **Status:** `Stable`; a `v1.2.0` fechou com CI verde 32/32 em Ubuntu + Windows (Node 22.24.0; Python 3.12.16/3.12.10), a CI da `v1.3.0` é validada pelo workflow do PR e o smoke test manual de 6 passos (`docs/opencode-permissions.md:114-122`) segue pendente.
+
+### v1.3.0 — 2026-12-31
+
+- Regressões reais de `hashtag-wall` via `humanize.py --json` e `detect.py --json`: 7 hashtags não formam muro e 8 formam, inclusive com acentos e separadas por vírgula (fix mínimo do regex em `skills/li-human/slop.json`: `\s*` → `[\s,]*`).
+- `humanize.py` preserva URLs `http`/`https` byte a byte durante a reescrita lexical; `detect.py` cobre o modo before/after (2 arquivos) com vereditos e delta.
+- Cinco bordas do `linkedin-draft.mjs` testadas — `title` vazio, label acima de 80 caracteres, template sem `{{CARDS}}`, `--template` custom válida e `-o` sem valor — todas corretas no primeiro teste, sem alteração de produção.
+- Validação da release: 16/16 suítes locais verdes, `sync-agents.mjs --check` ok e `leak-scan` com `errors=0` e `outsideThirdParty=0` (baseline `warnings=5`, `ignored=68`); a CI remota da release é validada pelo workflow do PR.
+- A inspeção final do post permanece manual via `templates/linkedin-playbook.md`; `v1.4` segue não implementada e o smoke test manual de 6 passos (`docs/opencode-permissions.md:114-122`) continua como gate operacional pendente.
 
 ### v1.2.0 — 2026-12-31
 
@@ -155,14 +163,6 @@ Tarefas allowlistadas: `tests`, `leak-scan`, `runtime-summary` e `public-researc
 - CI matricial com 16 suítes por SO (32/32 checks), incluindo `test_nightly_run.mjs`, `test_autonomy.mjs` e `test_opencode_permissions.mjs`.
 - Correções de portabilidade validadas no CI: caminhos cross-drive no `leak-scan`, navegadores POSIX no `pdf-cv`, fontes HTML cross-drive e token/aspas do schedule noturno.
 - O smoke-test manual das permissões no OpenCode Desktop permanece como gate humano pós-release.
-
-### v1.3 — em validação (branch `feat/v1.3-linkedin-visual`)
-
-- Regressões reais de `hashtag-wall` via `humanize.py --json` e `detect.py --json`: 7 hashtags não formam muro e 8 formam, inclusive com acentos e separadas por vírgula (fix mínimo do regex em `skills/li-human/slop.json`: `\s*` → `[\s,]*`).
-- `humanize.py` preserva URLs `http`/`https` byte a byte durante a reescrita lexical; `detect.py` cobre o modo before/after (2 arquivos) com vereditos e delta.
-- Cinco bordas do `linkedin-draft.mjs` testadas — `title` vazio, label acima de 80 caracteres, template sem `{{CARDS}}`, `--template` custom válida e `-o` sem valor — todas corretas no primeiro teste, sem alteração de produção.
-- Métricas locais na branch: 16/16 suítes, `sync-agents.mjs --check` ok e `leak-scan` com `errors=0` e `outsideThirdParty=0` (baseline `warnings=5`, `ignored=68`); CI remota ainda não executada para a v1.3.
-- A inspeção final do post permanece manual via `templates/linkedin-playbook.md`; `v1.4` segue não implementada e o smoke test manual de 6 passos (`docs/opencode-permissions.md:114-122`) continua como gate operacional antes de publicar.
 
 ### v1.1.0 — 2026-12-31
 
@@ -183,7 +183,7 @@ Tarefas allowlistadas: `tests`, `leak-scan`, `runtime-summary` e `public-researc
 | v1.0.0 - Release consolidada | Implementado e validado localmente | Endurecimento de CEP/bairro no commute, intervalo/dedupe no histórico do leak-scan e verificação A4/MediaBox no PDF; 13/13 suítes verdes com Python/pypdf; E2E de PDF com dados fictícios e triagem pública com guards. |
 | v1.1.0 - Hardening e documentação | Implementado e validado localmente | Banca sequencial, anti-bot/circuit breaker, merge seguro de config, Python `py -3`, alertas de horário, motivo no histórico, leak `--file`, domínios por hostname, labels LinkedIn e CI com 13 suítes + `pypdf`. |
 | v1.2.0 - Autonomia e execução noturna | Implementado e validado em CI | Política de três níveis, permissões OpenCode e runner noturno restrito; release `v1.2.0` com CI 32/32. Smoke manual do Desktop pendente; agendamento real continua opt-in manual. |
-| v1.3 - LinkedIn visual (em validação na branch) | Em validação | Regressões reais de `hashtag-wall` (7 vs. 8, acentos e vírgulas, com fix do `slop.json`), preservação de URLs no `humanize.py`, modo before/after do `detect.py` e bordas do `linkedin-draft.mjs`; inspeção final manual pelo `templates/linkedin-playbook.md`. |
+| v1.3.0 - LinkedIn visual | Implementado e validado localmente | Regressões reais de `hashtag-wall` (7 vs. 8, acentos e vírgulas, com fix do `slop.json`), preservação de URLs no `humanize.py`, modo before/after do `detect.py` e bordas do `linkedin-draft.mjs`; inspeção final manual pelo `templates/linkedin-playbook.md`; CI da release validada pelo workflow do PR. |
 | Permissões do OpenCode e Python | Parcialmente automatizado | `sync-agents.mjs` gera o objeto `permission` no `opencode.json` do projeto; `docs/opencode-permissions.md` documenta o contrato. Humanizador e PDF usam Python 3.12+; `ANBU_PYTHON` tem precedência, seguido de `config.python`, `py -3` no Windows e `python`/`python3`; `run-python.mjs` aceita comando composto. |
 | `leak-scan` e `pdf_engine` | Implementado com limites | `--history-range`, `--file` e dedupe histórica; o scanner não lê binários; `pdf_engine` é apenas metadado (padrão `nenhum`). |
 | LinkedIn build-in-public | Ferramenta local | Gera rascunho/HTML local com guarda de PII e remove numeração redundante do label; a publicação é manual e não foi executada na release. |
@@ -199,9 +199,9 @@ Tarefas allowlistadas: `tests`, `leak-scan`, `runtime-summary` e `public-researc
 
 ### Roadmap
 
-- `v1.3` — **em validação** na branch `feat/v1.3-linkedin-visual`: checagens visuais do módulo LinkedIn com regressões reais de `hashtag-wall` (7 vs. 8 hashtags, acentos e vírgulas), preservação de URLs no `humanize.py`, modo before/after do `detect.py` e bordas do `linkedin-draft.mjs` (título vazio, label longo, template custom); a inspeção final permanece manual, guiada por `templates/linkedin-playbook.md`, sem automação, publicação, candidatura ou mensagem automática no LinkedIn.
+- `v1.3.0` — release atual (2026-12-31): checagens visuais do módulo LinkedIn com regressões reais de `hashtag-wall` (7 vs. 8 hashtags, acentos e vírgulas), preservação de URLs no `humanize.py`, modo before/after do `detect.py` e bordas do `linkedin-draft.mjs` (título vazio, label longo, template custom); a inspeção final permanece manual, guiada por `templates/linkedin-playbook.md`, sem automação, publicação, candidatura ou mensagem automática no LinkedIn.
 - `v1.4` — **não implementado**: funil reverso e integração Gmail `READ-ONLY` opt-in; recomenda-se usar uma conta profissional dedicada.
-- `v1.2.0` — release estável atual (2026-12-31): autonomia em três níveis, permissões OpenCode sincronizadas e runner noturno restrito com lock, timeouts, logs e schedule apenas impresso/simulado.
+- `v1.2.0` — release anterior (2026-12-31): autonomia em três níveis, permissões OpenCode sincronizadas e runner noturno restrito com lock, timeouts, logs e schedule apenas impresso/simulado.
 - `v1.1.0` — release anterior (2026-12-31), com hardening de config/Python/commute/leak/histórico, CI completo e documentação de horários.
 - `v1.0.0` — release anterior (2026-12-30), consolidando a linha `v0.3.x`, os guards de busca/PDF e a verificação A4.
 - `v2.0` — polimento pesado de código.

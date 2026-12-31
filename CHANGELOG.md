@@ -2,7 +2,7 @@
 
 Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue datas de release e agrupa Added, Changed, Fixed e Known Issues.
 
-## [Unreleased] — v1.3 (em validação na branch `feat/v1.3-linkedin-visual`)
+## [1.3.0] - 2026-12-31
 
 ### Added
 
