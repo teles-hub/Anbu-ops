@@ -22,18 +22,24 @@ etapas em ordem; não pule a Etapa 0, a banca nem o HARD STOP antes de rodar `pd
 
 ## HARD STOP — ordem obrigatória antes de rodar `pdf-cv.mjs`
 
+**Execução da banca:** as 8 perspectivas da Etapa 1 são 8 passos sequenciais dentro de **1 único subagente/sessão**, com contexto e scorecard únicos. Não dispare 8 subagentes paralelos; se a ferramenta exigir divisão, use no máximo 4 subagentes, apenas com justificativa explícita, e preserve a ordem e a consolidação final.
+
 1. **Triar requisitos da vaga**: incluir só itens aderentes ao perfil; `front-end/UX-UI` é
    condicional e só entra se a vaga pedir front-end/UX/UI. Nunca preencher espaço sobrando.
 2. **Rascunhar sem PII em `output/_tmp/`**: sem telefone, e-mail ou endereço; zero fato
-   novo. Nenhum arquivo `cv-*` deve ser criado em `output/` antes do passo 5.
-3. **Executar os 8 avaliadores** sobre o rascunho contra a vaga (Etapa 1). Corrigir defeitos
-   reais factíveis e reavaliar o critério afetado; máximo de 2 ciclos internos.
-4. **Validar o rascunho**: `check-facts-ptbr.mjs` (`exit 0`) e
+   novo. Nenhum arquivo `cv-*` deve ser criado em `output/` antes do passo 6.
+3. **Humanizar o rascunho**: rodar `skills/li-human/humanize.py` antes da banca.
+4. **Executar as 8 perspectivas/avaliadores** sobre o rascunho humanizado contra a vaga
+   (Etapa 1), em sequência no mesmo subagente/sessão. Corrigir defeitos reais factíveis e
+   reavaliar o critério afetado; máximo de 2 ciclos internos.
+5. **Validar a versão final pós-banca**: se houver edição de prosa, reaplicar o humanizador;
+   depois rodar `check-facts-ptbr.mjs` (`exit 0`) e
    `skills/li-human/detect.py <rascunho> --cv --json` (`PASS`). Falha = corrigir antes do PDF.
-5. **Compilar UMA vez**: `--version 1`, template `ats-1p`, `--layout auto`, 1 página,
+6. **Compilar UMA vez**: `--version 1`, template `ats-1p`, `--layout auto`, 1 página,
    `--verify-python --strict`; conferir `status=pass`, `pages=1`, `pageLimitExceeded=false`,
-   `contactInjected=true`, `headerFooterLeak=false`; imprimir o scorecard compacto dos 8 e,
-   após gerar/validar o `_v1`, apagar apenas o conteúdo de `output/_tmp/`.
+   `contactInjected=true`, `headerFooterLeak=false`, `verification` e `pageSize`/MediaBox;
+   imprimir o scorecard compacto dos 8 e, após gerar/validar o `_v1`, apagar apenas o
+   conteúdo de `output/_tmp/`.
 
 ## Privacidade e limites técnicos
 
@@ -202,9 +208,11 @@ Execute somente se o veredito não for **Pular**.
 **Pipeline obrigatório (HARD STOP antes do PDF):**
 
 1. Rascunho em `output/_tmp/` sem PII, com triagem de requisitos já aplicada.
-2. Banca da Etapa 1 contra a vaga; corrigir defeitos reais factíveis e reavaliar o critério
-   afetado (máx. 2 ciclos internos).
-3. Validar rascunho:
+2. Humanizar o rascunho com `skills/li-human/humanize.py`.
+3. Banca da Etapa 1 contra a vaga, em 8 passos sequenciais no mesmo subagente/sessão;
+   corrigir defeitos reais factíveis e reavaliar o critério afetado (máx. 2 ciclos internos).
+4. Se a banca alterar a prosa, reaplicar o humanizador ao texto final; depois validar a
+   versão pós-banca:
 
 ```sh
 node career-tools/check-facts-ptbr.mjs <rascunho> --source <cv.md> --facts <cv-facts.json> --json
@@ -214,7 +222,7 @@ node career-tools/run-python.mjs skills/li-human/detect.py <rascunho> --cv --jso
 `check-facts` `exit 0` libera, `exit 1` exige correção e `exit 2` indica erro de configuração.
 `detect.py --cv --json` deve retornar `PASS`.
 
-4. Compilar uma única vez:
+5. Compilar uma única vez:
 
 ```sh
 node career-tools/pdf-cv.mjs --input <cv.local.json> --out-dir output --company <Empresa> --role <Vaga> --version 1 --template ats-1p --layout auto --source <cv.md> --facts <cv-facts.json> --verify-python --strict --json
