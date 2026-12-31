@@ -3,12 +3,12 @@
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import {
   buildContactItems, findBrowser, findFormatViolations, findMarkdownArtifacts, findOfflineViolations,
-  inspectPdfPageSize, normalizeContactItem, selectCompactLayout,
+  inspectPdfPageSize, normalizeContactItem, rewriteFontUrls, selectCompactLayout,
 } from './pdf-cv.mjs';
 import { checkFacts, extractClaims, extractText } from './check-facts-ptbr.mjs';
 
@@ -668,7 +668,8 @@ function scenario16AutoFallbackToLimite() {
     return;
   }
   const resumeData = baseResume();
-  resumeData.summary = Array.from({ length: 900 }, () => 'mmmm').join(' ');
+  // 920 mantém o preset inicial em compacto; @@@@ é mais largo que mmmm e garante overflow no limite em FreeType/DirectWrite.
+  resumeData.summary = Array.from({ length: 920 }, () => '@@@@').join(' ');
   const resume = writeJson('s16/cv.json', resumeData);
   const run = runJson([
     resume, '--output', fixturePath('s16', 'cv.pdf'), '--layout', 'auto', '--verify-python',
@@ -750,6 +751,37 @@ function scenario18BrowserResolution() {
   notes.push('18: resolução POSIX/macOS e prioridade de ANBU_BROWSER validadas sem executar navegador');
 }
 
+function scenario19CrossDriveFontRewrite() {
+  const fontsDir = 'C:\\repo\\third_party\\career-ops\\fonts';
+  const html = '<style>@font-face{src:url("./fonts/dm-sans-latin.woff2")}@font-face{src:url(\'./fonts/space-grotesk-latin.woff2\')}</style>';
+  const dirs = [];
+  const copied = [];
+  const out = rewriteFontUrls(html, 'Q:\\out\\cv.html', {
+    pathApi: win32,
+    fontsDir,
+    exists: () => true,
+    mkdir: (dir) => dirs.push(dir),
+    copyFile: (src, dest) => copied.push([src, dest]),
+  });
+  assert.equal(out, '<style>@font-face{src:url(\'fonts/dm-sans-latin.woff2\')}@font-face{src:url(\'fonts/space-grotesk-latin.woff2\')}</style>');
+  assert.ok(!out.includes('./fonts/'));
+  assert.deepEqual(dirs, ['Q:\\out\\fonts', 'Q:\\out\\fonts']);
+  assert.deepEqual(copied, [
+    [win32.join(fontsDir, 'dm-sans-latin.woff2'), 'Q:\\out\\fonts\\dm-sans-latin.woff2'],
+    [win32.join(fontsDir, 'space-grotesk-latin.woff2'), 'Q:\\out\\fonts\\space-grotesk-latin.woff2'],
+  ]);
+  const local = rewriteFontUrls(html, 'C:\\out\\cv.html', {
+    pathApi: win32,
+    fontsDir: 'C:\\repo\\fonts',
+    exists: () => true,
+    mkdir: () => { throw new Error('mkdir não deve ser chamado no mesmo volume'); },
+    copyFile: () => { throw new Error('copyFile não deve ser chamado no mesmo volume'); },
+  });
+  assert.ok(local.includes("url('../repo/fonts/dm-sans-latin.woff2')"));
+  assert.ok(local.includes("url('../repo/fonts/space-grotesk-latin.woff2')"));
+  notes.push('19: cross-drive copia woff2 referenciadas para fonts/ e emite URLs relativas; mesmo volume preservado');
+}
+
 let failure = null;
 try {
   scenario1HappyPdf();
@@ -770,6 +802,7 @@ try {
   scenario16AutoFallbackToLimite();
   scenario17PageSizeGuard();
   scenario18BrowserResolution();
+  scenario19CrossDriveFontRewrite();
 } catch (error) {
   failure = error;
 } finally {

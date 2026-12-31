@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Compila currículo JSON em HTML local offline e PDF via Chromium headless, sem dependências npm.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -196,12 +196,27 @@ function fillPartial(partialText, values, present = {}) {
   return fill(body).trim();
 }
 
-function rewriteFontUrls(html, htmlOutAbs) {
+export function rewriteFontUrls(html, htmlOutAbs, deps = {}) {
+  const pathApi = deps.pathApi || { basename, dirname, isAbsolute, join, relative, resolve };
+  const fontsDir = deps.fontsDir || FONTS_DIR;
+  const exists = deps.exists || existsSync;
+  const mkdir = deps.mkdir || ((dir) => mkdirSync(dir, { recursive: true }));
+  const copyFile = deps.copyFile || copyFileSync;
   return html.replace(/url\(\s*(['"]?)\.\/fonts\/([A-Za-z0-9._-]+\.woff2)\1\s*\)/g, (_, _quote, file) => {
-    const fontAbs = join(FONTS_DIR, file);
-    if (!existsSync(fontAbs)) throw new Error(`fonte local ausente: ${file}`);
-    const rel = relative(dirname(resolve(htmlOutAbs)), fontAbs);
-    if (isAbsolute(rel)) throw new Error('saída em volume diferente do repositório impede caminho relativo de fonte');
+    const fontAbs = pathApi.join(fontsDir, file);
+    const fromFonts = pathApi.relative(pathApi.resolve(fontsDir), pathApi.resolve(fontAbs));
+    if (pathApi.basename(fontAbs) !== file || !fromFonts || fromFonts === '..' || fromFonts.startsWith(`..${pathApi.sep}`) || pathApi.isAbsolute(fromFonts)) {
+      throw new Error(`fonte fora do diretório local: ${file}`);
+    }
+    if (!exists(fontAbs)) throw new Error(`fonte local ausente: ${file}`);
+    const outDir = pathApi.dirname(pathApi.resolve(htmlOutAbs));
+    const rel = pathApi.relative(outDir, fontAbs);
+    if (pathApi.isAbsolute(rel)) {
+      const fontsOutDir = pathApi.join(outDir, 'fonts');
+      mkdir(fontsOutDir);
+      copyFile(fontAbs, pathApi.join(fontsOutDir, file));
+      return `url('fonts/${file}')`;
+    }
     const posixRel = rel.split('\\').join('/');
     return `url('${posixRel.startsWith('.') ? posixRel : `./${posixRel}`}')`;
   });
