@@ -26,6 +26,25 @@ node career-tools/posting-guard.mjs --in <arquivo> [--html] --strict --verdict
   manualmente** e pare até receber. Nunca invente trechos do anúncio nem conclua a análise
   a partir do título.
 
+### Entrada manual em portais fechados
+
+Quando LinkedIn, CIEE, Nube ou outro portal exigir login, cookie, desafio ou retornar
+429, não tente automatizar a coleta. O usuário pode salvar apenas o texto/HTML público do
+anúncio em `career-data/vagas-manuais/` (diretório ignorado pelo Git), sem exportar
+cookies, sessão, tokens, dados do navegador ou informações privadas.
+
+Depois do arquivo salvo, siga o fluxo normal:
+
+```sh
+node career-tools/posting-guard.mjs --in career-data/vagas-manuais/<arquivo>.txt --strict --json
+node career-tools/commute-class.mjs --in career-data/vagas-manuais/<arquivo>.txt --json
+node career-tools/job-history.mjs record --status vista --id <id-publico> --url <url-oficial> --company <empresa> --title <titulo> --file <historico-temporario-ou-local>
+```
+
+Use o histórico real somente quando a regra de privacidade do `AGENTS.md` permitir; em
+auditorias ou testes, use um arquivo temporário. O arquivo manual não substitui a página
+mãe/ATS oficial nem a checagem de vaga viva.
+
 ## 2. Origem e portal
 
 Portais confiáveis aceitos:

@@ -2,6 +2,46 @@
 
 Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue datas de release e agrupa Added, Changed, Fixed e Known Issues.
 
+## Unreleased — 1.1.0 em desenvolvimento
+
+### Added
+
+- `job-history.mjs`: campo opcional `motivo` para descarte, com flags `--motivo` e `--reason`, sanitização, merge e testes.
+- `leak-scan.mjs --file <arquivo>`: varredura de arquivo único, sem walk/histórico nesse modo; ajuda documenta o custo do `--history` completo e o uso de `--history-range`.
+- `commute-class.mjs`: suporte opcional a `trajeto.horarios.aula_termina`, extração de janela de horário da vaga e alertas de sobreposição; fallback de bairro mesmo quando o prefixo do CEP é desconhecido.
+- `commute-class.mjs`: extração de CEP em JSON-LD restrita a `JobPosting` (incluindo `@graph` e arrays), ignorando `Organization` e outros nós.
+- `setup.mjs`: merge por padrão do `config.local.json`, preservando chaves extras; flag `--reset-config`/`--reset` para substituição completa.
+- `run-python.mjs`: parser seguro de comando Python sem shell, suportando `py -3`, aspas e caminhos com espaço.
+- `pdf-cv.mjs`: `findPypdfPython()` passa a ler `config.python` após `ANBU_PYTHON`, usando o mesmo parser de comando.
+- `job-search-parse.mjs`: helper `isSameOrSubdomain()` para comparação de hostname exato ou subdomínio, com teste para falso positivo de domínios parecidos.
+- `linkedin-draft.mjs`: `normalizeCardLabel()` remove numeração redundante de cards (`1.`, `Card 2:`, etc.) sem apagar números relevantes como `10 dicas`.
+- `skills/verificacao-vaga.md`: fluxo documentado para entrada manual de texto/HTML público em `career-data/vagas-manuais/`.
+
+### Changed
+
+- A banca de oito avaliadores passa a ser explicitamente executada como oito perspectivas em uma única sessão/subagente, sem oito execuções paralelas; teto de quatro só com justificativa.
+- A ordem documentada para currículo/PDF passa a ser humanização → banca → `check-facts-ptbr.mjs` → `detect.py` → PDF, com nova humanização se a banca editar a prosa.
+- As regras de busca incluem circuit breaker para 402/cota/auth/rate limit, proibição de chamadas paralelas aos provedores e pré-filtro de cidade/UF/modalidade antes de baixar páginas completas.
+- As regras anti-bot de LinkedIn/CIEE/Nube passam a proibir explicitamente spoof de User-Agent, Googlebot falso, bypass de desafio, endpoints internos e uso de cookies/sessão.
+- O `slop.json` passa a tratar paredão de hashtags a partir de 8 tags; o padrão editorial do LinkedIn permanece 6–7.
+- README atualizado com o estado de desenvolvimento `1.1.0`, novo fluxo de setup/Python, HARD STOP e limitações remanescentes.
+
+### Fixed
+
+- Prefixo de CEP desconhecido não impede mais o fallback para bairro cadastrado; quando o bairro bate, a classificação usa a tabela local com selo `estimado_por_bairro` e alerta de CEP fora da tabela.
+- JSON-LD de `Organization` deixa de ser aceito como fonte de CEP de vaga.
+- Reexecução do `setup.mjs` deixa de remover chaves manuais por padrão.
+- O verificador de PDF passa a reconhecer o Python configurado em `config.local.json`, incluindo `py -3`.
+- Labels de cards do LinkedIn não duplicam mais a numeração já renderizada pelo `<span class="slot">`.
+
+### Known Issues
+
+- A banca continua sendo um protocolo manual do agente, sem comando autônomo no CLI.
+- LinkedIn, CIEE e Nube podem exigir login/anti-bot; a coleta automática é interrompida e a entrada manual pública é o fallback suportado.
+- O circuit breaker de busca é uma regra operacional do agente, não um estado compartilhado por código.
+- O commute não calcula tempo real de porta a porta; o alerta de horário depende de configuração opcional e do horário publicado na vaga.
+- O leak-scan não inspeciona binários/PDFs e o histórico completo pode ser lento; prefira `--history-range`.
+
 ## 1.0.0 - 2026-12-30
 
 ### Added

@@ -41,7 +41,7 @@ Contrato padrão para todo post. Ler antes de escrever; não pesquisar regras na
   - 2–3 de stack, ferramenta ou prática, como Python, Node.js, Git, testes ou open source;
   - 1–2 de contexto, como build in public ou carreira técnica.
   - Não fique preso a 4 tags só de linguagem/repositório quando o assunto principal for IA, dados, suporte ou outro tema. Também não passe de 7; 10+ tags formam parede.
-  - Ressalva técnica: o `slop.json` atual marca 5+ hashtags consecutivas como `hashtag-wall`. O `detect.py` pode registrar esse aviso; trate como conflito de régua editorial, não como prova automática de que o post está ruim. Não altere o léxico numa tarefa de conteúdo sem pedido explícito.
+  - Ressalva técnica: o `slop.json` atual marca 8+ hashtags consecutivas como `hashtag-wall`; o padrão editorial de 6–7 não dispara esse aviso. O `detect.py` ainda pode registrar outros tells; trate cada aviso com contexto, não como falha automática.
 - **Menções (`@`):** só inclua menções que o usuário pedir explicitamente ou de fonte pública diretamente citada; respeite a grafia fornecida. Não invente handles e não transforme a menção em frase de venda. Se o usuário não pedir, priorize texto limpo, sem excesso de tags.
 
 ## 4. Fidelidade técnica e ordem do fluxo

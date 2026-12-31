@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { normalizeDraft } from './linkedin-draft.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const script = join(here, 'linkedin-draft.mjs');
@@ -101,6 +102,23 @@ try {
   result = run(['--help']);
   assert.equal(result.status, 0);
   assert.ok(result.stdout.includes('--input'));
+
+  // 4. Labels não repetem a numeração já renderizada no <span class="slot">.
+  const labeled = normalizeDraft({
+    title: 'Teste',
+    cards: [{ kind: 'code', label: '1. Código real', content: 'x' }],
+  });
+  assert.equal(labeled.cards[0].label, 'Código real');
+  const cardPrefix = normalizeDraft({
+    title: 'Teste',
+    cards: [{ kind: 'tree', label: 'Card 2: Árvore', content: 'x' }],
+  });
+  assert.equal(cardPrefix.cards[0].label, 'Árvore');
+  const keepRelevantNumber = normalizeDraft({
+    title: 'Teste',
+    cards: [{ kind: 'flow', label: '10 dicas', content: 'x' }],
+  });
+  assert.equal(keepRelevantNumber.cards[0].label, '10 dicas');
 
   console.log('test_linkedin_draft: ok');
 } finally {

@@ -283,6 +283,35 @@ try {
   result = run('--history-range=--all');
   assert.equal(result.status, 2, result.stdout + result.stderr);
 
+  // --file escaneia um arquivo único sem percorrer diretório ou histórico.
+  const singleDirty = join(root, 'single-file.txt');
+  const singleEmail = ['single', '@', 'example.corp'].join('');
+  writeFileSync(singleDirty, `email=${singleEmail}\n`, 'utf8');
+  result = spawnSync(process.execPath, [scanner, '--file', singleDirty, '--json'], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  let singleJson = JSON.parse(result.stdout);
+  assert.equal(singleJson.summary.status, 'warnings');
+  assert.equal(singleJson.summary.warnings, 1);
+  assert.equal(singleJson.summary.filesScanned, 1);
+  assert.equal(singleJson.summary.historyScanned, false);
+  assert.ok(singleJson.findings.some((item) => item.path === 'single-file.txt' && item.id === 'email'));
+  assertMasked(result, singleEmail);
+  result = spawnSync(process.execPath, [scanner, '--file', singleDirty, '--strict', '--json'], { encoding: 'utf8' });
+  assert.equal(result.status, 1, result.stdout + result.stderr);
+
+  const singleClean = join(root, 'single-clean.txt');
+  writeFileSync(singleClean, 'conteudo sem dados sensiveis\n', 'utf8');
+  result = spawnSync(process.execPath, [scanner, '--file', singleClean, '--json'], { encoding: 'utf8' });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  singleJson = JSON.parse(result.stdout);
+  assert.equal(singleJson.summary.status, 'clean');
+  assert.equal(singleJson.summary.filesScanned, 1);
+
+  result = spawnSync(process.execPath, [scanner, '--file', join(root, 'missing-file.txt')], { encoding: 'utf8' });
+  assert.equal(result.status, 2);
+  result = spawnSync(process.execPath, [scanner, '--file', singleClean, '--history'], { encoding: 'utf8' });
+  assert.equal(result.status, 2);
+
   // Argumentos inválidos e raiz inexistente falham com exit 2.
   result = spawnSync(process.execPath, [scanner, '--unknown'], { encoding: 'utf8' });
   assert.equal(result.status, 2);

@@ -141,9 +141,7 @@ node career-tools/run-python.mjs skills/li-human/detect.py <limpo> --json
 
 - `check-facts` `exit 0` libera; `exit 1` corrija o texto; `exit 2` é erro de
   configuração.
-- O `detect.py` pode registrar `hashtag-wall` para 5+ hashtags porque o
-  `slop.json` atual é mais conservador que o padrão editorial de 6–7 tags.
-  Reporte o aviso com honestidade; não altere o lexicon sem pedido explícito.
+- O `detect.py` só registra `hashtag-wall` para 8+ hashtags consecutivas após o ajuste do `slop.json`; o padrão editorial de 6–7 não dispara essa regra. Outros tells devem ser avaliados no contexto.
 - Para currículo/PDF, a ordem completa é humanização, banca de oito
   perspectivas, `check-facts-ptbr.mjs`, `detect.py --cv --json` e só então
   `pdf-cv.mjs`, conforme `AGENTS.md` e `skills/banca-8-avaliadores.md`.

@@ -419,6 +419,47 @@ try {
     assert.ok(r.stdout.includes('inscrita=1'));
   });
 
+  await test('motivo opcional de descarte é persistido, mesclado e aceito via CLI', async () => {
+    const file = tmpFile('motivo.jsonl');
+    const reason = 'Vaga fechada antes da triagem';
+    recordHistoryEntry({
+      id: 'motivo-1', company: 'Acme', title: 'Dev', status: 'descartada', motivo: reason,
+    }, file, { now: fixedNow });
+
+    let entries = entriesOf(file);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].motivo, reason);
+    assert.deepEqual(Object.keys(entries[0]), [
+      'id', 'canonicalUrl', 'companyKey', 'titleKey', 'company', 'title', 'motivo',
+      'status', 'seenAt', 'updatedAt',
+    ]);
+
+    recordHistoryEntry({
+      id: 'motivo-1', status: 'descartada', motivo: 'Motivo atualizado na revisão',
+    }, file, { now: '2026-01-03T00:00:00.000Z' });
+    entries = entriesOf(file);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].motivo, 'Motivo atualizado na revisão');
+
+    const cliFile = tmpFile('motivo-cli.jsonl');
+    let r = runCli([
+      'record', '--file', cliFile, '--status', 'descartada', '--id', 'cli-motivo',
+      '--company', 'Acme', '--title', 'Dev', '--motivo', 'Sem aderência de horário', '--json',
+    ]);
+    assert.equal(r.status, 0, r.stderr);
+    let data = JSON.parse(r.stdout);
+    assert.equal(data.entry.motivo, 'Sem aderência de horário');
+
+    r = runCli([
+      'record', '--file', cliFile, '--status', 'descartada', '--id', 'cli-motivo',
+      '--reason', 'Duplicada de outra fonte', '--json',
+    ]);
+    assert.equal(r.status, 0, r.stderr);
+    data = JSON.parse(r.stdout);
+    assert.equal(data.entry.motivo, 'Duplicada de outra fonte');
+    assert.equal(entriesOf(cliFile)[0].motivo, 'Duplicada de outra fonte');
+  });
+
   console.log(`test_job_history: ${passed} testes ok`);
 } finally {
   try { rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* best effort */ }
