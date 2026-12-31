@@ -2,6 +2,21 @@
 
 Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue datas de release e agrupa Added, Changed, Fixed e Known Issues.
 
+## [Unreleased] — v1.3 (em validação na branch `feat/v1.3-linkedin-visual`)
+
+### Added
+
+- `test_li_skills.mjs`: regressões do `hashtag-wall` (`slop.json` structures) em execução real — 7 hashtags não formam muro, 8 formam e o caso realista com acentos e vírgulas também conta; preservação de URLs `http`/`https` pelo `humanize.py` durante a reescrita; modo before/after (2 arquivos) do `detect.py` com lista JSON, vereditos e delta.
+- `test_linkedin_draft.mjs`: bordas sem teste anterior — `title` vazio, label acima de 80 caracteres, template sem `{{CARDS}}`, `--template` custom válida com marcadores substituídos e `-o` sem valor.
+
+### Fixed
+
+- `skills/li-human/slop.json`: o regex do `hashtag-wall` passou a aceitar vírgula além de espaço entre hashtags; antes, um muro de 8+ hashtags separadas por vírgula não era sinalizado (falso negativo confirmado em execução real pelo novo teste).
+
+### Changed
+
+- `README.md`: o item `v1.3` do roadmap descreve o estado real do módulo visual LinkedIn (cobertura de testes do `linkedin-draft`/`li-human`/`hashtag-wall` com inspeção final manual guiada por `templates/linkedin-playbook.md`); `v1.4` continua explicitamente não implementada.
+
 ## [1.2.0] - 2026-12-31
 
 ### Added

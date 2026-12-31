@@ -133,6 +133,34 @@ try {
     assert.equal(cleaned.cards[0].label, expected, raw);
   }
 
+  // 5. Bordas sem teste anterior: title vazio, label > 80, template sem {{CARDS}},
+  // --template custom válida e -o sem valor.
+  result = run(['--input', writeJson('no-title.json', { title: '', cards: [{ kind: 'flow', content: 'passo' }] })]);
+  assert.equal(result.status, 2);
+  assert.ok(result.stderr.includes('title não pode ficar vazio'), result.stderr);
+  result = run(['--input', writeJson('long-label.json', { title: 'Teste', cards: [{ kind: 'code', label: 'X'.repeat(81), content: 'x' }] })]);
+  assert.equal(result.status, 2);
+  assert.ok(result.stderr.includes('label inválido'), result.stderr);
+
+  const tplBroken = join(dir, 'tpl-broken.html');
+  writeFileSync(tplBroken, '<html><body>{{TITLE}}|{{SUBTITLE}}|{{GENERATED_AT}}</body></html>', 'utf8');
+  result = run(['--input', cleanPath, '--template', tplBroken]);
+  assert.equal(result.status, 2);
+  assert.ok(result.stderr.includes('template sem o marcador {{CARDS}}'), result.stderr);
+
+  const tplCustom = join(dir, 'tpl-custom.html');
+  writeFileSync(tplCustom, '<html><body id="tpl-custom">{{TITLE}}|{{SUBTITLE}}|{{CARDS}}|{{GENERATED_AT}}</body></html>', 'utf8');
+  const customOut = join(dir, 'custom-out.html');
+  result = run(['--input', cleanPath, '--template', tplCustom, '-o', customOut]);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const customHtml = readFileSync(customOut, 'utf8');
+  assert.ok(customHtml.includes('id="tpl-custom"'), 'saída deve usar o template custom');
+  assert.ok(!customHtml.includes('{{'), 'marcadores do template custom devem ser substituídos');
+
+  result = run(['--input', cleanPath, '-o']);
+  assert.equal(result.status, 2);
+  assert.ok(result.stderr.includes('faltou valor para -o'), result.stderr);
+
   console.log('test_linkedin_draft: ok');
 } finally {
   rmSync(dir, { recursive: true, force: true });

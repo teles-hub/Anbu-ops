@@ -190,7 +190,7 @@ Tarefas allowlistadas: `tests`, `leak-scan`, `runtime-summary` e `public-researc
 
 ### Roadmap
 
-- `v1.3` — **não implementado**: checagens manuais no LinkedIn, sem publicação, candidatura ou mensagem automática.
+- `v1.3` — **em validação** na branch `feat/v1.3-linkedin-visual`: checagens visuais do módulo LinkedIn com regressões reais de `hashtag-wall` (7 vs. 8 hashtags, acentos e vírgulas), preservação de URLs no `humanize.py`, modo before/after do `detect.py` e bordas do `linkedin-draft.mjs` (título vazio, label longo, template custom); a inspeção final permanece manual, guiada por `templates/linkedin-playbook.md`, sem automação, publicação, candidatura ou mensagem automática no LinkedIn.
 - `v1.4` — **não implementado**: funil reverso e integração Gmail `READ-ONLY` opt-in; recomenda-se usar uma conta profissional dedicada.
 - `v1.2.0` — release estável atual (2026-12-31): autonomia em três níveis, permissões OpenCode sincronizadas e runner noturno restrito com lock, timeouts, logs e schedule apenas impresso/simulado.
 - `v1.1.0` — release anterior (2026-12-31), com hardening de config/Python/commute/leak/histórico, CI completo e documentação de horários.
