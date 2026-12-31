@@ -32,6 +32,9 @@ assert.equal(isSameOrSubdomain('https://123vagas.com.br/vaga', 'vagas.com'), fal
 assert.equal(isSameOrSubdomain('vagas.com.br', 'vagas.com'), false);
 assert.equal(isSameOrSubdomain('evilgupy.io', 'gupy.io'), false);
 assert.equal(isSameOrSubdomain('não-é-url', 'gupy.io'), false);
+assert.equal(isSameOrSubdomain('https://' + ['user', '@'].join('') + 'acme.gupy.io:443/jobs?x=1', 'gupy.io'), true);
+assert.equal(isSameOrSubdomain('acme.gupy.io.', 'gupy.io'), true);
+assert.equal(isSameOrSubdomain('gupy.io.evil.com', 'gupy.io'), false);
 
 // ---------------------------------------------------------------------------
 // Runtime-only synthetic PII (never stored as complete literals in git)

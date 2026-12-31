@@ -333,6 +333,32 @@ try {
     assert.equal(existsSync(cliFile), false);
   });
 
+  await test('PII gate blocks discard reason before writing and CLI exits 2 without echoing', async () => {
+    const cpf = ['123', '456', '78909'].join('');
+    const file = tmpFile('pii-motivo.jsonl');
+    assert.throws(
+      () => recordHistoryEntry(
+        { id: 'pii-motivo', company: 'Acme', title: 'Dev', status: 'descartada', motivo: `Documento ${cpf}` },
+        file,
+        { now: fixedNow },
+      ),
+      (e) => e?.name === 'PrivacyGateError' && !e.message.includes(cpf),
+    );
+    assert.equal(existsSync(file), false);
+
+    const cliFile = tmpFile('pii-motivo-cli.jsonl');
+    const r = runCli([
+      'record', '--file', cliFile, '--status', 'descartada', '--company', 'Acme',
+      '--title', 'Dev', '--motivo', `Documento ${cpf}`, '--json',
+    ]);
+    assert.equal(r.status, 2);
+    assert.equal(r.stdout, '');
+    assert.ok(r.stderr.length > 0);
+    assert.ok(!r.stderr.includes(cpf));
+    assert.ok(r.stderr.includes('gate de privacidade'));
+    assert.equal(existsSync(cliFile), false);
+  });
+
   await test('atomic write leaves no temp files and applies 0600 on POSIX', async () => {
     const file = tmpFile('atomic.jsonl');
     recordHistoryEntry({ id: 'atomic-1', url: 'https://jobs.example.test/a1', company: 'Acme', title: 'Dev', status: 'vista' }, file, { now: fixedNow });

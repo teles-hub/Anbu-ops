@@ -119,6 +119,19 @@ try {
     cards: [{ kind: 'flow', label: '10 dicas', content: 'x' }],
   });
   assert.equal(keepRelevantNumber.cards[0].label, '10 dicas');
+  for (const label of ['1.5GB de RAM', '2ª etapa', '3x por semana']) {
+    const kept = normalizeDraft({ title: 'Teste', cards: [{ kind: 'code', label, content: 'x' }] });
+    assert.equal(kept.cards[0].label, label);
+  }
+  for (const [raw, expected] of [
+    ['1) Código', 'Código'],
+    ['1: Código', 'Código'],
+    ['1 - Código', 'Código'],
+    ['1 · Código', 'Código'],
+  ]) {
+    const cleaned = normalizeDraft({ title: 'Teste', cards: [{ kind: 'code', label: raw, content: 'x' }] });
+    assert.equal(cleaned.cards[0].label, expected, raw);
+  }
 
   console.log('test_linkedin_draft: ok');
 } finally {
