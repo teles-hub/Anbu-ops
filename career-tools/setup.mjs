@@ -147,16 +147,66 @@ function writeJsonAtomically(path, value, { privateFile = false } = {}) {
     throw error;
   }
 }
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function safeMergeKey(key) {
+  return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+}
+
+function mergeHorarios(oldHorarios, nextHorarios) {
+  const oldValue = isPlainObject(oldHorarios) ? oldHorarios : {};
+  const nextValue = isPlainObject(nextHorarios) ? nextHorarios : {};
+  const merged = {};
+  for (const [key, value] of Object.entries(oldValue)) {
+    if (safeMergeKey(key)) merged[key] = value;
+  }
+  for (const [key, value] of Object.entries(nextValue)) {
+    if (safeMergeKey(key)) merged[key] = value;
+  }
+  return merged;
+}
+
+function mergeTrajeto(oldTrajeto, nextTrajeto) {
+  const oldValue = isPlainObject(oldTrajeto) ? oldTrajeto : {};
+  const nextValue = isPlainObject(nextTrajeto) ? nextTrajeto : {};
+  const merged = {};
+
+  for (const [key, value] of Object.entries(oldValue)) {
+    if (safeMergeKey(key)) merged[key] = value;
+  }
+  for (const [key, value] of Object.entries(nextValue)) {
+    if (!safeMergeKey(key)) continue;
+    if (key === 'horarios') {
+      if (isPlainObject(value)) {
+        merged.horarios = mergeHorarios(merged.horarios, value);
+      } else if (value === null && isPlainObject(merged.horarios)) {
+        // Merge padrão não apaga horários existentes com null acidental; reset total substitui o arquivo.
+        continue;
+      } else {
+        merged.horarios = value;
+      }
+    } else {
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+
 export function mergeConfig(existing, next) {
-  const oldRoot = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
-  const nextRoot = next && typeof next === 'object' && !Array.isArray(next) ? next : {};
-  const oldTrajeto = oldRoot.trajeto && typeof oldRoot.trajeto === 'object' && !Array.isArray(oldRoot.trajeto) ? oldRoot.trajeto : {};
-  const nextTrajeto = nextRoot.trajeto && typeof nextRoot.trajeto === 'object' && !Array.isArray(nextRoot.trajeto) ? nextRoot.trajeto : {};
-  return {
-    ...oldRoot,
-    ...nextRoot,
-    trajeto: { ...oldTrajeto, ...nextTrajeto },
-  };
+  const oldRoot = isPlainObject(existing) ? existing : {};
+  const nextRoot = isPlainObject(next) ? next : {};
+  const merged = {};
+
+  for (const [key, value] of Object.entries(oldRoot)) {
+    if (safeMergeKey(key) && key !== 'trajeto') merged[key] = value;
+  }
+  for (const [key, value] of Object.entries(nextRoot)) {
+    if (safeMergeKey(key) && key !== 'trajeto') merged[key] = value;
+  }
+  merged.trajeto = mergeTrajeto(oldRoot.trajeto, nextRoot.trajeto);
+  return merged;
 }
 
 function writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies, { reset = false } = {}) {
