@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import {
   buildContactItems, findFormatViolations, findMarkdownArtifacts, findOfflineViolations,
-  normalizeContactItem, selectCompactLayout,
+  inspectPdfPageSize, normalizeContactItem, selectCompactLayout,
 } from './pdf-cv.mjs';
 import { checkFacts, extractClaims, extractText } from './check-facts-ptbr.mjs';
 
@@ -689,6 +689,33 @@ function scenario16AutoFallbackToLimite() {
   notes.push(`16: fallback auto desceu para limite (tentativas=${run.json.layoutAttempts}, pages=${run.json.pages}) sem reduzir abaixo de 8.5pt`);
 }
 
+function scenario17PageSizeGuard() {
+  const a4Portrait = inspectPdfPageSize(595.28, 841.89);
+  assert.equal(a4Portrait.ok, true);
+  assert.equal(a4Portrait.size, 'A4');
+  const a4Landscape = inspectPdfPageSize(841.89, 595.28);
+  assert.equal(a4Landscape.ok, true);
+  assert.equal(a4Landscape.size, 'A4');
+
+  const letter = inspectPdfPageSize(612, 792);
+  assert.equal(letter.ok, false);
+  assert.equal(letter.size, 'Letter');
+  assert.match(letter.reason, /Letter/);
+
+  const other = inspectPdfPageSize(400, 600);
+  assert.equal(other.ok, false);
+  assert.equal(other.size, 'other');
+  assert.match(other.reason, /fora do A4/);
+
+  const invalid = inspectPdfPageSize(undefined, Number.NaN);
+  assert.equal(invalid.ok, false);
+  assert.equal(invalid.size, 'unknown');
+  assert.equal(invalid.widthPt, null);
+  assert.equal(invalid.heightPt, null);
+
+  notes.push('17: guard de MediaBox A4/Letter/outro/inválido validado offline');
+}
+
 let failure = null;
 try {
   scenario1HappyPdf();
@@ -707,6 +734,7 @@ try {
   scenario14AdaptiveLayoutProfiles();
   scenario15FormatContactAndMetaGuards();
   scenario16AutoFallbackToLimite();
+  scenario17PageSizeGuard();
 } catch (error) {
   failure = error;
 } finally {

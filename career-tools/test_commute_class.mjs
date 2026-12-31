@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { extractPublicCep } from './commute-class.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const runner = join(here, 'commute-class.mjs');
@@ -78,6 +79,67 @@ const badCfg = join(dir, 'bad.json');
 writeFileSync(badCfg, '{ traveto: null }', 'utf8');
 const noTrajeto = spawnSync(process.execPath, [runner, '--modalidade', 'remoto', '--config', badCfg, '--json'], { encoding: 'utf8' });
 assert.equal(noTrajeto.status, 2, noTrajeto.stdout + noTrajeto.stderr);
+
+// Bairro fora da tabela, sem CEP: não lança TypeError e nunca fica verde.
+const bairroFora = expect(['--modalidade', 'presencial', '--dias-presenciais', '5', '--bairro', 'Bairro Inexistente'], 'amarelo');
+assert.equal(bairroFora.selo_local, 'indeterminado');
+assert.match(bairroFora.motivo, /Bairro fora da tabela/);
+
+// CEP malformado, telefone ou prefixo truncado não podem virar lookup falso.
+// Fragmentos evitam que fixtures sintéticas de teste virem achado literal no leak-scan.
+const fakePhone = ['11', '98765', '432'].join('');
+const telefone = run(['--modalidade', 'presencial', '--dias-presenciais', '5', '--cep', fakePhone]);
+assert.equal(telefone.classe, 'indefinido', JSON.stringify(telefone));
+assert.equal(telefone.selo_local, 'indeterminado');
+assert.ok(telefone.alertas.some((alerta) => /CEP inválido/i.test(alerta)), JSON.stringify(telefone.alertas));
+
+const truncado = run(['--modalidade', 'presencial', '--dias-presenciais', '5', '--cep', '1111']);
+assert.equal(truncado.classe, 'indefinido', JSON.stringify(truncado));
+assert.ok(truncado.alertas.some((alerta) => /CEP inválido/i.test(alerta)), JSON.stringify(truncado.alertas));
+
+const remoteCepInvalido = run(['--modalidade', 'remoto', '--cep', '1234']);
+assert.equal(remoteCepInvalido.selo_local, 'remoto');
+assert.ok(remoteCepInvalido.alertas.some((alerta) => /CEP inválido/i.test(alerta)), JSON.stringify(remoteCepInvalido.alertas));
+
+// Extração determinística de CEP público, sem rede e sem chute.
+const cepA = ['01310', '100'].join('-');
+const cepAFlat = cepA.replace('-', '');
+const cepB = ['20040', '000'].join('-');
+assert.equal(extractPublicCep('{"address":{"postalCode":"' + cepA + '"}}').cep, cepAFlat);
+assert.equal(extractPublicCep('CEP: ' + cepA).cep, cepAFlat);
+assert.equal(extractPublicCep('Endereço público: ' + cepA).cep, cepAFlat);
+const codigoVaga = ['12345', '678'].join('');
+const dataFalsa = ['2026', '1230'].join('');
+const numericNoise = extractPublicCep('Código da vaga ' + codigoVaga + ' em ' + dataFalsa);
+assert.equal(numericNoise.cep, null);
+assert.equal(numericNoise.origem, 'ausente');
+const cepRotuladoLongo = ['01310', '1009'].join('');
+const cepLongoRotulado = extractPublicCep('CEP: ' + cepRotuladoLongo);
+assert.equal(cepLongoRotulado.cep, null);
+assert.equal(cepLongoRotulado.origem, 'ausente');
+assert.deepEqual(extractPublicCep('texto sem CEP'), { cep: null, ambiguo: false, candidatos: 0, origem: 'ausente' });
+const multiplos = extractPublicCep(cepA + ' e ' + cepB);
+assert.equal(multiplos.cep, null);
+assert.equal(multiplos.ambiguo, true);
+assert.equal(multiplos.candidatos, 2);
+
+// CLI --in lê texto público local e classifica CEP exato.
+const vacancyFile = join(dir, 'vaga-publica.txt');
+const cepCli = ['11111', '000'].join('-');
+writeFileSync(vacancyFile, 'Vaga pública fictícia.\nCEP: ' + cepCli + '\n', 'utf8');
+const fromFile = run(['--modalidade', 'presencial', '--dias-presenciais', '5', '--in', vacancyFile]);
+assert.equal(fromFile.classe, 'verde', JSON.stringify(fromFile));
+assert.equal(fromFile.selo_local, 'cep_exato_vaga');
+
+const remoteSemCepFile = join(dir, 'vaga-remota-sem-cep.txt');
+writeFileSync(remoteSemCepFile, 'Vaga remota fictícia sem CEP.\n', 'utf8');
+const remoteSemCep = run(['--modalidade', 'remoto', '--in', remoteSemCepFile]);
+assert.equal(remoteSemCep.selo_local, 'remoto');
+assert.equal(
+  remoteSemCep.alertas.some((alerta) => /Nenhum CEP público/i.test(alerta)),
+  false,
+  JSON.stringify(remoteSemCep.alertas)
+);
 
 rmSync(dir, { recursive: true, force: true });
 console.log('test_commute_class: ok');

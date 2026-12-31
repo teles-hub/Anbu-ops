@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Anbu-ops privacy scanner. Diagnostics never include matched values.
-// Usage: node career-tools/leak-scan.mjs [--root DIR] [--strict] [--json] [--history]
+// Usage: node career-tools/leak-scan.mjs [--root DIR] [--strict] [--json] [--history] [--history-range <rev-range>]
 // Exit: 0 = clean (or warnings without --strict); 1 = findings; 2 = usage/runtime error.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -25,8 +25,21 @@ const SYNTHETIC_NUMBER = (value) => {
   return digits.length > 0 && new Set(digits).size <= 2;
 };
 
+function validateHistoryRange(value) {
+  if (typeof value !== 'string' || !value.trim()) {
+    throw new Error('--history-range exige um intervalo Git não vazio.');
+  }
+  if (value.startsWith('-')) {
+    throw new Error('--history-range inválido: intervalo não pode começar com "-".');
+  }
+  if (/\s|[\x00-\x1f\x7f]/.test(value)) {
+    throw new Error('--history-range inválido: intervalo não pode conter espaços ou caracteres de controle.');
+  }
+  return value;
+}
+
 function parseArgs(argv) {
-  const options = { root: SCRIPT_ROOT, strict: false, json: false, history: false };
+  const options = { root: SCRIPT_ROOT, strict: false, json: false, history: false, historyRange: null };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--root') {
@@ -35,7 +48,11 @@ function parseArgs(argv) {
     } else if (arg === '--strict') options.strict = true;
     else if (arg === '--json') options.json = true;
     else if (arg === '--history') options.history = true;
-    else if (arg === '--help' || arg === '-h') options.help = true;
+    else if (arg === '--history-range' || arg.startsWith('--history-range=')) {
+      const raw = arg === '--history-range' ? argv[++i] : arg.slice('--history-range='.length);
+      options.historyRange = validateHistoryRange(raw);
+      options.history = true;
+    } else if (arg === '--help' || arg === '-h') options.help = true;
     else throw new Error('argumento não reconhecido.');
   }
   return options;
@@ -182,7 +199,8 @@ function scanText(text, rel, allowlist, rules) {
       let severity = rule.severity;
       if (rule.id === 'cpf' && !validCpf(value)) severity = 'warning';
       if (rule.id === 'cnpj' && !validCnpj(value)) severity = 'warning';
-      findings.push({ path: rel.split(sep).join('/'), line, id: rule.id, severity, message: rule.why });
+      const valueHash = createHash('sha256').update(value).digest('hex').slice(0, 12);
+      findings.push({ path: rel.split(sep).join('/'), line, id: rule.id, severity, message: rule.why, valueHash });
       if (match[0].length === 0) regex.lastIndex += 1;
     }
   }
@@ -220,15 +238,25 @@ function stagedShareableContent(root, allowlist, rules) {
   }
   return findings;
 }
-function historyFindings(root, allowlist, rules) {
-  const commits = runGitRequired(root, ['rev-list', '--all'], 'Não foi possível consultar o histórico Git solicitado');
+function historyFindings(root, allowlist, rules, historyRange = null) {
+  const revListArgs = historyRange ? ['rev-list', historyRange] : ['rev-list', '--all'];
+  const commits = runGitRequired(root, revListArgs, 'Não foi possível consultar o histórico Git solicitado');
   const revisions = commits.split(/\r?\n/).filter(Boolean);
   const findings = [];
+  const seen = new Set();
+  const remember = (key) => {
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
   for (const revision of revisions) {
     const paths = runGitRequired(root, ['diff-tree', '--root', '--no-commit-id', '--name-only', '-r', revision], 'Não foi possível listar arquivos alterados em um commit do histórico');
     for (const path of paths.split(/\r?\n/).filter(Boolean)) {
+      const normalizedPath = path.split(sep).join('/');
       if (isPrivateRuntimePath(path)) {
-        findings.push({ path: path.split(sep).join('/'), line: 0, id: 'historical-private-file', severity: 'error', message: 'arquivo privado existiu no histórico Git', commit: revision.slice(0, 12) });
+        const dedupeKey = normalizedPath + '|historical-private-file|';
+        if (!remember(dedupeKey)) continue;
+        findings.push({ path: normalizedPath, line: 0, id: 'historical-private-file', severity: 'error', message: 'arquivo privado existiu no histórico Git', commit: revision.slice(0, 12) });
         continue;
       }
       if (BINARY_EXTENSIONS.has(extname(path).toLowerCase())) continue;
@@ -242,6 +270,8 @@ function historyFindings(root, allowlist, rules) {
         throw new Error('Não foi possível ler um arquivo do histórico Git; a auditoria foi interrompida.');
       }
       for (const finding of scanText(content, path, allowlist, rules)) {
+        const dedupeKey = finding.path + '|' + finding.id + '|' + (finding.valueHash || '');
+        if (!remember(dedupeKey)) continue;
         findings.push({ ...finding, commit: revision.slice(0, 12) });
       }
     }
@@ -266,7 +296,7 @@ function main() {
   try { options = parseArgs(process.argv.slice(2)); }
   catch (error) { process.stderr.write(`leak-scan: ${error.message}\n`); process.exit(2); }
   if (options.help) {
-    process.stdout.write('Uso: node career-tools/leak-scan.mjs [--root DIR] [--strict] [--json] [--history]\n');
+    process.stdout.write('Uso: node career-tools/leak-scan.mjs [--root DIR] [--strict] [--json] [--history] [--history-range <rev-range>]\n');
     return;
   }
   if (!existsSync(options.root) || !lstatSync(options.root).isDirectory()) { process.stderr.write('leak-scan: diretório raiz ausente ou inválido.\n'); process.exit(2); }
@@ -319,7 +349,7 @@ function main() {
   }
   if (options.history) {
     try {
-      const historical = historyFindings(options.root, allowlist, rules);
+      const historical = historyFindings(options.root, allowlist, rules, options.historyRange);
       for (const finding of historical) pushFindingSafe({ ...finding, id: `history-${finding.id}` });
     } catch (error) { process.stderr.write(`leak-scan: ${error.message}\n`); process.exit(2); }
   }

@@ -57,9 +57,12 @@ const PDF_VERIFY_SCRIPT = [
   'path = sys.argv[1]',
   'html_name = sys.argv[2]',
   'reader = pypdf.PdfReader(path)',
+  'box = reader.pages[0].mediabox',
+  'page_width = float(box[2]) - float(box[0])',
+  'page_height = float(box[3]) - float(box[1])',
   'text = "\\n".join((page.extract_text() or "") for page in reader.pages)',
   'leak = ("file:///" in text) or (html_name in text) or (os.path.basename(path) in text)',
-  'print(json.dumps({"pages": len(reader.pages), "chars": len(text), "headerFooterLeak": leak}))',
+  'print(json.dumps({"pages": len(reader.pages), "chars": len(text), "headerFooterLeak": leak, "pageWidthPt": page_width, "pageHeightPt": page_height}))',
 ].join('\n');
 
 function isPlainObject(value) {
@@ -279,6 +282,7 @@ function renderResumeHtml({ resume, templateText, partials, htmlOutAbs }) {
     if (Object.prototype.hasOwnProperty.call(values, key)) return values[key];
     return '';
   });
+  tpl = ensureA4PageCss(tpl);
   return rewriteFontUrls(tpl, htmlOutAbs);
 }
 
@@ -288,6 +292,44 @@ function formatNumber(value) {
 
 function roundPt(value) {
   return Math.round(value * 10) / 10;
+}
+
+function ensureA4PageCss(html) {
+  const text = String(html || '');
+  if (/@page\s*\{[^}]*size\s*:\s*A4\b/i.test(text)) return text;
+  const style = '<style>@page { size: A4; }</style>';
+  if (/<\/head>/i.test(text)) {
+    return text.replace(/<\/head>/i, style + '\n</head>');
+  }
+  return style + '\n' + text;
+}
+
+export function inspectPdfPageSize(widthPt, heightPt, tolerance = 3) {
+  const w = Number(widthPt);
+  const h = Number(heightPt);
+  if (!Number.isFinite(w) || !Number.isFinite(h) || w <= 0 || h <= 0) {
+    return { ok: false, size: 'unknown', widthPt: null, heightPt: null, reason: 'MediaBox ausente ou inválido' };
+  }
+  const close = (value, expected) => Math.abs(value - expected) <= tolerance;
+  const isA4 = (close(w, 595.28) && close(h, 841.89)) || (close(w, 841.89) && close(h, 595.28));
+  if (isA4) return { ok: true, size: 'A4', widthPt: w, heightPt: h };
+  const isLetter = (close(w, 612) && close(h, 792)) || (close(w, 792) && close(h, 612));
+  if (isLetter) {
+    return {
+      ok: false,
+      size: 'Letter',
+      widthPt: w,
+      heightPt: h,
+      reason: 'Página em Letter; esperado A4 (595.28 x 841.89 pt)',
+    };
+  }
+  return {
+    ok: false,
+    size: 'other',
+    widthPt: w,
+    heightPt: h,
+    reason: 'Tamanho de página fora do A4: ' + w.toFixed(1) + ' x ' + h.toFixed(1) + ' pt',
+  };
 }
 
 export function normalizeContactItem(value) {
@@ -1090,6 +1132,7 @@ function runPipeline(opts) {
       let pages = null;
       let textExtracted = null;
       let headerFooterLeak = null;
+      let pageSize = null;
       if (!pythonChecked) {
         pythonChecked = true;
         pythonExe = opts.verifyPython ? findPypdfPython() : null;
@@ -1105,6 +1148,9 @@ function runPipeline(opts) {
           pages = parsed.pages;
           textExtracted = parsed.chars > 0;
           headerFooterLeak = Boolean(parsed.headerFooterLeak);
+          if (Number.isFinite(Number(parsed.pageWidthPt)) && Number.isFinite(Number(parsed.pageHeightPt))) {
+            pageSize = inspectPdfPageSize(parsed.pageWidthPt, parsed.pageHeightPt);
+          }
         }
       }
       result.verification = verification;
@@ -1112,6 +1158,7 @@ function runPipeline(opts) {
       result.pageLimitExceeded = pages === null ? null : pages > opts.maxPages;
       result.textExtracted = textExtracted;
       result.headerFooterLeak = headerFooterLeak;
+      result.pageSize = pageSize;
 
       if (pages !== null && pages > opts.maxPages) {
         const canFallback = isCompact
@@ -1134,6 +1181,14 @@ function runPipeline(opts) {
         const reason = headerFooterLeak ? 'cabeçalho/rodapé contém URL ou nome de arquivo' : 'PDF sem texto extraível (não selecionável)';
         return stop('fail', 1, 'verify', reason);
       }
+      if (pageSize && !pageSize.ok) {
+        result.steps.verify = {
+          status: 'fail', verification, pages, maxPages: opts.maxPages,
+          pageLimitExceeded: false, headerFooterLeak, textExtracted, pageSize,
+        };
+        result.pdf = { written: false, bytes: pdfBytes.length, header };
+        return stop('fail', 1, 'verify', 'Tamanho de página inválido: ' + pageSize.reason);
+      }
       try {
         writeAtomic(outputAbs, pdfBytes, opts.force);
       } catch (error) {
@@ -1142,7 +1197,7 @@ function runPipeline(opts) {
       result.pdf = { written: true, bytes: pdfBytes.length, header };
       result.steps.verify = {
         status: 'pass', verification, pages, maxPages: opts.maxPages,
-        pageLimitExceeded: pages === null ? null : false, headerFooterLeak, textExtracted,
+        pageLimitExceeded: pages === null ? null : false, headerFooterLeak, textExtracted, pageSize,
       };
       return stop('pass', 0);
     }
