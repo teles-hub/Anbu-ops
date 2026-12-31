@@ -2,13 +2,13 @@
 
 [![Node.js 22](https://img.shields.io/badge/Node.js-22-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/) [![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)](https://www.python.org/) [![License: MIT](https://img.shields.io/badge/License-MIT-0A7F42?logo=opensourceinitiative&logoColor=white)](LICENSE) [![CI](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/teles-hub/Anbu-ops/actions/workflows/ci.yml)
 
-[![Version](https://img.shields.io/badge/Version-0.3.0-2563EB)](#status-e-roadmap) [![Status](https://img.shields.io/badge/Status-pre--v1.0.0%20checkpoint-yellow)](#status-e-roadmap) ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Ubuntu-0078D6?logo=windows&logoColor=white)
+[![Version](https://img.shields.io/badge/Version-1.0.0-16A34A)](#status-e-roadmap) [![Status](https://img.shields.io/badge/Status-stable-brightgreen)](#status-e-roadmap) ![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20Ubuntu-0078D6?logo=windows&logoColor=white)
 
 ## Visão geral
 
 Candidaturas em tecnologia envolvem triagem repetitiva de vagas e cuidado com dados pessoais. O Anbu-ops reúne scripts locais e instruções para agentes de IA para levar uma vaga pública até um currículo final (Markdown ou PDF A4 local), revisado e com o contato injetado apenas na etapa final local. O fluxo combina pesquisa/importação offline por padrão, `posting-guard`, histórico local de vagas, classificação de trajeto, humanização, checagem de fatos, varredura de vazamentos e compilação PDF local zero-npm — com checkpoint humano antes de gerar o currículo e candidatura sempre manual.
 
-O projeto é local-first, sem dependências npm, sem scraping autenticado e sem candidatura automática. O estado atual é um checkpoint pré-`v1.0.0` (base `v0.3.0` / `f7ef208` em `feat/fase-5-pdf`; documentação sincronizada em branch separada para revisão e merge posterior). A `v1.0.0` ainda não foi lançada.
+O projeto é local-first, sem dependências npm, sem scraping autenticado e sem candidatura automática. A versão `1.0.0` consolida o fluxo validado de triagem pública, guards, histórico, classificação de trajeto, currículo Markdown/PDF A4 e varredura de vazamentos; o histórico anterior permanece nas tags `v0.2.3` e `v0.3.0`.
 
 **[English](README-EN.md)** · **[Segurança e privacidade](docs/SEGURANCA.md)** · **[Licença](LICENSE)**
 
@@ -22,7 +22,7 @@ O projeto é local-first, sem dependências npm, sem scraping autenticado e sem 
 | `check-facts-ptbr.mjs` | Valida números, cargas horárias e siglas contra as fontes do perfil depois da humanização. |
 | `commute-class.mjs` | Classifica o trajeto conforme as regras locais configuradas pelo usuário. |
 | `skills/li-human/` | Humaniza o rascunho em português brasileiro com o léxico local; `detect.py --cv` avalia currículos sem exigir voz de 1ª pessoa. |
-| `pdf-cv.mjs` | Compila JSON → HTML local + PDF A4 (1 página) zero-npm; template `ats-1p`; presets adaptativos (`espacoso`, `padrao`, `compacto`, `limite`, piso `8.5pt`, pesos fixos) e fallback determinístico com `pypdf` (`--verify-python`); gates offline/fatos/privacidade/Markdown/contato. |
+| `pdf-cv.mjs` | Compila JSON → HTML local + PDF A4 (1 página) zero-npm; template `ats-1p`; presets adaptativos (`espacoso`, `padrao`, `compacto`, `limite`, piso `8.5pt`, pesos fixos) e fallback determinístico de layout; a verificação `--verify-python` com `pypdf` confirma páginas e MediaBox A4; gates offline/fatos/privacidade/Markdown/contato. |
 | `finalize-cv.mjs` | Pipeline único check-facts → renderização local → leak-scan com saída JSON enxuta e sem ecoar conteúdo. |
 | `linkedin-draft.mjs` | Gera rascunho visual HTML do post em `output/` a partir de JSON local (1-3 cards), com guarda de PII que bloqueia a geração. |
 | `render-cv-local.mjs` | Insere telefone e e-mail somente no arquivo final renderizado; grava em arquivo por padrão e exige `--stdout` explícito para imprimir. |
@@ -30,7 +30,7 @@ O projeto é local-first, sem dependências npm, sem scraping autenticado e sem 
 
 ## Início rápido
 
-Requisitos: Node.js 22, Python 3.12 (humanizador e utilitários Python) e Git. O restante do kit não depende de Python.
+Requisitos: Node.js 22 (sem `npm install`), Git e um navegador Chromium/Edge para o PDF. Para humanização, `--verify-python` e checagens de PDF, use Python 3.12+ com `pypdf` (`py -3 -m pip install pypdf` no Windows). O `run-python.mjs` aceita o caminho do Python em `config.python`; já o `pdf-cv.mjs` localiza o verificador por `ANBU_PYTHON`, `python` ou `python3` (não lê `config.python`).
 
 ```sh
 git clone https://github.com/teles-hub/Anbu-ops.git && cd Anbu-ops
@@ -46,9 +46,15 @@ node career-tools/test_job_search.mjs
 node career-tools/setup.mjs
 ```
 
-As pontes geradas pelo `sync-agents.mjs` são ignoradas pelo Git; rode-o novamente após editar `AGENTS.md`. `node career-tools/sync-agents.mjs --check` apenas verifica as pontes sem sobrescrever arquivos (usado pelo CI). O `setup.mjs` coleta telefone e e-mail com entrada oculta somente em terminal interativo (sem TTY, a coleta é ignorada) e grava `config.local.json` e `career-data/contato.local.json`, ambos fora do Git. As demais suítes e o `leak-scan.mjs` estão em [Desenvolvimento, testes e licença](#desenvolvimento-testes-e-licença).
+```powershell
+# Windows: instale o verificador e aponte o ANBU_PYTHON para o Python real
+py -3 -m pip install pypdf
+$env:ANBU_PYTHON = (py -3 -c "import sys; print(sys.executable)")
+```
 
-O projeto não faz scraping autenticado (login, cookies ou contorno de anti-bot). Coletores externos opcionais, como `Reach`, ficam fora do repositório e entram apenas via `--input`; o contrato está em [`docs/FASE3-PESQUISA-VAGAS.md`](docs/FASE3-PESQUISA-VAGAS.md).
+As pontes geradas pelo `sync-agents.mjs` são ignoradas pelo Git; rode-o novamente após editar `AGENTS.md`. `node career-tools/sync-agents.mjs --check` apenas verifica as pontes sem sobrescrever arquivos (usado pelo CI). O `setup.mjs` coleta telefone e e-mail com entrada oculta somente em terminal interativo (sem TTY, a coleta é ignorada) e grava `config.local.json` e `career-data/contato.local.json`, ambos fora do Git. Antes de rodar o `setup.mjs` novamente, faça backup do `config.local.json`: o gravador atual não faz merge e pode remover chaves manuais. As demais suítes e o `leak-scan.mjs` estão em [Desenvolvimento, testes e licença](#desenvolvimento-testes-e-licença).
+
+O projeto não faz scraping autenticado (login, cookies ou contorno de anti-bot). Portais como LinkedIn, CIEE e Nube podem exigir login, cookie ou anti-bot; não há bypass. Nesses casos, pare no login/429 e use texto/HTML público salvo manualmente com `job-search.mjs --input`, `posting-guard --in` e `commute-class --in`. Coletores externos opcionais, como `Reach`, ficam fora do repositório e entram apenas via `--input`; o contrato está em [`docs/FASE3-PESQUISA-VAGAS.md`](docs/FASE3-PESQUISA-VAGAS.md).
 
 ## Como funciona
 
@@ -78,7 +84,7 @@ Candidatura é sempre manual: só após sua confirmação a vaga muda para `insc
 
 ## Arquitetura e fluxo real (atual)
 
-- **PDF local A4 (1 página):** `career-tools/pdf-cv.mjs` (HTML local + Chromium/Edge headless, zero-npm). Template padrão `ats-1p`, presets adaptativos `espacoso`, `padrao`, `compacto`, `limite` (piso `8.5pt`, pesos fixos) e fallback determinístico por perfil com `pypdf` quando `--verify-python` detecta estouro de página (conforme `docs/PDF-FASE5.md`).
+- **PDF local A4 (1 página):** `career-tools/pdf-cv.mjs` (HTML local + Chromium/Edge headless, zero-npm). Template padrão `ats-1p`, presets adaptativos `espacoso`, `padrao`, `compacto`, `limite` (piso `8.5pt`, pesos fixos) e fallback determinístico de layout; com `--verify-python`, o `pypdf` confirma páginas, texto, rodapé e MediaBox A4 (conforme `docs/PDF-FASE5.md`).
 - **Temporários internos:** rascunhos sem PII, HTMLs/snapshots intermediários e saídas de validação ficam em `output/_tmp/` (não em `%TEMP%`). O conteúdo de `output/_tmp/` é limpo após gerar/validar o `_v1`; `output/_backup/` e PDFs finais não são tocados.
 - **HARD STOP antes do PDF:** triagem de requisitos da vaga → rascunho sem PII em `output/_tmp/` → banca de 8 avaliadores → `check-facts-ptbr.mjs` + `detect.py --cv --json` → compilação única do `_v1` (`--version 1`, `--layout auto`, 1 página, `--verify-python --strict`) → scorecard compacto.
 - **Banca editorial (8 avaliadores):** escala realista (`6.0–7.2/10` para estágio honesto sem experiência formal e requisitos parciais), separação entre **Forma e honestidade do CV** e **Competitividade real na vaga**, crítica/risco obrigatório por avaliador, penalidade para gaps reais obrigatórios e justificativa sob demanda (ver `skills/banca-8-avaliadores.md`).
@@ -98,7 +104,7 @@ Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECUR
 
 ## Status e roadmap
 
-**Versão:** `0.3.0` (checkpoint pré-`v1.0.0`) · **Status:** `In Development`.
+**Versão:** `1.0.0` (release estável) · **Status:** `Stable` · **Data:** 2026-12-30.
 
 | Item | Status | Observação |
 |---|---|---|
@@ -109,29 +115,34 @@ Detalhes técnicos: [SEGURANCA.md](docs/SEGURANCA.md) e [SECURITY.md](docs/SECUR
 | v0.2.2 - módulo LinkedIn build-in-public | Implementado | `linkedin-draft.mjs`, `templates/linkedin-playbook.md`, `templates/linkedin-refs.example.md` e `templates/linkedin-visual-draft.html`. |
 | v0.2.3 - siglas/ATS, voz e modalidade | Implementado | Siglas alfanuméricas/ATS em `check-facts-ptbr.mjs`, `REPORT_VERBS`/teto de `VOICE` em `detect.py`, `modalitySource`/`modalityHints` em `job-search-parse.mjs` e âncora `/third_party/career-ops/examples/` no `.gitignore`. |
 | v0.3.0 - PDF Fase 5, banca estrita e regras de busca | Implementado (checkpoint) | `pdf-cv.mjs` (`ats-1p`, presets adaptativos, fallback `pypdf`), temporários em `output/_tmp/`, banca 8 avaliadores com escala realista/2 dimensões/gaps reais, pacote 7 itens, fallback por capacidade + allowlist 3 níveis + vaga viva/higiene Top 3–5 (seção 6). |
-| Permissões do OpenCode e execução sem Python | Parcial | Exemplo opcional em `docs/opencode-permissions.md`; humanizador e utilitários Python exigem Python 3.12. |
-| `leak-scan` e `pdf_engine` | Parcial | O scanner não lê binários e `--history` é opcional; `pdf_engine` é apenas metadado (padrão `nenhum`). |
-| Validação final v1.0.0 | Pendente | Busca aberta de perfil e fluxo de post do LinkedIn com zero PII; merge em `main` após validação. |
+| v1.0.0 - Release consolidada | Implementado e validado localmente | Endurecimento de CEP/bairro no commute, intervalo/dedupe no histórico do leak-scan e verificação A4/MediaBox no PDF; 13/13 suítes verdes com Python/pypdf; E2E de PDF com dados fictícios e triagem pública com guards. |
+| Permissões do OpenCode e Python | Documentado | Exemplo opcional em `docs/opencode-permissions.md`; humanizador e verificação de PDF usam Python 3.12+; o PDF usa `ANBU_PYTHON`/`python`/`python3` e não lê `config.python`. |
+| `leak-scan` e `pdf_engine` | Implementado com limites | `--history-range` e dedupe histórica; o scanner não lê binários; `pdf_engine` é apenas metadado (padrão `nenhum`). |
+| LinkedIn build-in-public | Ferramenta local | Gera rascunho/HTML local com guarda de PII; a publicação é manual e não foi executada na release. |
 
 ### Limitações conhecidas (honestas)
 
-- `commute-class` ainda tem bug quando recebe bairro fora da tabela parametrizada com CEP vazio (`v1.1`).
-- Integração nativa com agentes externos de pesquisa (ex.: `Agent Reach`) ainda não faz parte de `career-tools/` (`v3.0`).
-- Fallback automático de PDF depende de `pypdf` disponível no `PATH` (`--verify-python`).
-- `v1.0.0` ainda aguarda validação final (busca aberta de perfil e fluxo de post do LinkedIn com zero PII).
+- O `pdf-cv.mjs` não lê a chave `python` do `config.local.json`; use `ANBU_PYTHON`, `python` ou `python3` com `pypdf`. O `run-python.mjs` lê `config.python`, mas não divide um valor como `py -3` em comando e argumentos.
+- O `setup.mjs` grava um `config.local.json` novo sem merge; faça backup antes de rodá-lo novamente se tiver chaves manuais.
+- O `commute-class.mjs` não modela horário de aula/saída; CEP, prefixo e bairro são a única lógica. Um prefixo desconhecido pode sobrepor um bairro conhecido e gerar resultado amarelo/seguro; a extração de CEP de JSON-LD não valida `@type`.
+- O `leak-scan.mjs` opera por diretório (`--root`), não por arquivo único; `--history` completo pode ser lento, então prefira `--history-range` em releases. Ele é heurístico e não inspeciona binários/PDFs.
+- O `job-history.mjs` não tem campo dedicado para motivo de descarte; use status e metadados existentes.
+- A banca de 8 avaliadores é um protocolo manual do agente, sem comando autônomo no CLI.
+- LinkedIn, CIEE e Nube podem ter login/anti-bot; não há bypass. Em 429/login, use texto/HTML público salvo manualmente.
+- A busca web pode falhar por cota/provedor; o fallback por CLI pública, Firecrawl e manifesto offline é manual conforme `AGENTS.md`, sem circuit breaker automático no código.
+- Integração nativa com agente externo de pesquisa ainda não faz parte de `career-tools/` (`v3.0`).
 
 ### Roadmap
 
-- `v0.3.x` — checkpoints/docs em revisão (branch separada, sem merge em `main`).
-- `v1.0.0` — validação final e merge em `main`.
-- `v1.1` — refatoração leve/bugs (incl. `commute-class`).
+- `v1.0.0` — release atual (2026-12-30), consolidando a linha `v0.3.x`, os guards de busca/PDF e os ajustes de endurecimento.
+- `v1.1` — backlog validado: merge/upgrade do setup, unificar resolução Python, horário/tabela/fallback CEP-bairro no commute, motivo de descarte no job-history, scan por arquivo e performance de histórico.
 - `v1.2` — permissões do OpenCode via allowlist no `sync-agents.mjs`.
 - `v2.0` — polimento pesado de código.
 - `v3.0` — integração nativa do agente de pesquisa.
 
 ## Desenvolvimento, testes e licença
 
-Rode as 13 suítes e o scanner com Node.js 22 e Python 3.12:
+Rode as 13 suítes e o scanner com Node.js 22; para as suítes Python/PDF, use Python 3.12+ com `pypdf` e `ANBU_PYTHON` configurado:
 
 ```sh
 node career-tools/test_check_facts_ptbr.mjs
@@ -150,8 +161,8 @@ node career-tools/test_pdf_cv.mjs
 node career-tools/leak-scan.mjs --json
 ```
 
-O CI executa as suítes em Ubuntu e Windows. O teste `unreadable-file` (`chmod 000`) roda no CI Ubuntu e é pulado em Windows/root. Avisos do `leak-scan.mjs` exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução. `AGENTS.md` é a fonte única de instruções dos agentes; `sync-agents.mjs` gera as pontes, e o OpenCode expõe uma única skill chamada `anbu-ops`.
+O CI executa 10 das 13 suítes em Ubuntu e Windows (fora do CI: `test_pdf_cv`, `test_finalize_cv` e `test_linkedin_draft`) e não instala `pypdf`; localmente, com Python 3.12+ e `pypdf`, todas as 13 suítes passam. O teste `unreadable-file` (`chmod 000`) roda no CI Ubuntu e é pulado em Windows/root. Avisos do `leak-scan.mjs` exigem revisão; use `--strict` quando a política do projeto exigir que avisos também bloqueiem a execução. `AGENTS.md` é a fonte única de instruções dos agentes; `sync-agents.mjs` gera as pontes, e o OpenCode expõe uma única skill chamada `anbu-ops`.
 
-Estrutura: `career-tools/` (scripts, validações e testes), `skills/` (fluxos internos de apoio), `.opencode/` (skill do OpenCode), `examples/` (fixtures sintéticos usados pelos testes), `third_party/` (núcleo mínimo de referência com 90 arquivos rastreados e licenças preservadas) e `AGENTS.md` (fonte única para agentes). Em `docs/`: [SEGURANCA.md](docs/SEGURANCA.md), [SECURITY.md](docs/SECURITY.md), [FASE3-PESQUISA-VAGAS.md](docs/FASE3-PESQUISA-VAGAS.md), [PDF-FASE5.md](docs/PDF-FASE5.md), [opencode-permissions.md](docs/opencode-permissions.md) e [referencias/career-ops-pdf.md](docs/referencias/career-ops-pdf.md).
+Estrutura: `career-tools/` (scripts, validações e testes), `skills/` (fluxos internos de apoio), `.opencode/` (skill do OpenCode), `examples/` (fixtures sintéticos usados pelos testes), `third_party/` (núcleo mínimo de referência com licenças preservadas) e `AGENTS.md` (fonte única para agentes). Em `docs/`: [SEGURANCA.md](docs/SEGURANCA.md), [SECURITY.md](docs/SECURITY.md), [FASE3-PESQUISA-VAGAS.md](docs/FASE3-PESQUISA-VAGAS.md), [PDF-FASE5.md](docs/PDF-FASE5.md), [opencode-permissions.md](docs/opencode-permissions.md) e [referencias/career-ops-pdf.md](docs/referencias/career-ops-pdf.md).
 
-O código próprio é distribuído sob a licença [MIT](LICENSE). `third_party/` mantém as licenças originais (MIT e OFL 1.1 para fontes); consulte [`NOTICE.md`](NOTICE.md) para créditos e atribuições. A árvore rastreada tem ~1,57 MiB (154 arquivos; `third_party/` com 90); o clone completo traz ~33,8 MiB de histórico (`git clone --depth 1` para download enxuto).
+O código próprio é distribuído sob a licença [MIT](LICENSE). `third_party/` mantém as licenças originais (MIT e OFL 1.1 para fontes); consulte [`NOTICE.md`](NOTICE.md) para créditos e atribuições. Os tamanhos e contagens de arquivos mudam a cada release; prefira medi-los localmente com Git e o sistema de arquivos.
