@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Anbu-ops setup — sensitive contact fields are read without terminal echo.
-import { existsSync, mkdirSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -147,14 +147,83 @@ function writeJsonAtomically(path, value, { privateFile = false } = {}) {
     throw error;
   }
 }
-function writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies) {
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function safeMergeKey(key) {
+  return key !== '__proto__' && key !== 'constructor' && key !== 'prototype';
+}
+
+function mergeHorarios(oldHorarios, nextHorarios) {
+  const oldValue = isPlainObject(oldHorarios) ? oldHorarios : {};
+  const nextValue = isPlainObject(nextHorarios) ? nextHorarios : {};
+  const merged = {};
+  for (const [key, value] of Object.entries(oldValue)) {
+    if (safeMergeKey(key)) merged[key] = value;
+  }
+  for (const [key, value] of Object.entries(nextValue)) {
+    if (safeMergeKey(key)) merged[key] = value;
+  }
+  return merged;
+}
+
+function mergeTrajeto(oldTrajeto, nextTrajeto) {
+  const oldValue = isPlainObject(oldTrajeto) ? oldTrajeto : {};
+  const nextValue = isPlainObject(nextTrajeto) ? nextTrajeto : {};
+  const merged = {};
+
+  for (const [key, value] of Object.entries(oldValue)) {
+    if (safeMergeKey(key)) merged[key] = value;
+  }
+  for (const [key, value] of Object.entries(nextValue)) {
+    if (!safeMergeKey(key)) continue;
+    if (key === 'horarios') {
+      if (isPlainObject(value)) {
+        merged.horarios = mergeHorarios(merged.horarios, value);
+      } else if (value === null && isPlainObject(merged.horarios)) {
+        // Merge padrão não apaga horários existentes com null acidental; reset total substitui o arquivo.
+        continue;
+      } else {
+        merged.horarios = value;
+      }
+    } else {
+      merged[key] = value;
+    }
+  }
+  return merged;
+}
+
+export function mergeConfig(existing, next) {
+  const oldRoot = isPlainObject(existing) ? existing : {};
+  const nextRoot = isPlainObject(next) ? next : {};
+  const merged = {};
+
+  for (const [key, value] of Object.entries(oldRoot)) {
+    if (safeMergeKey(key) && key !== 'trajeto') merged[key] = value;
+  }
+  for (const [key, value] of Object.entries(nextRoot)) {
+    if (safeMergeKey(key) && key !== 'trajeto') merged[key] = value;
+  }
+  merged.trajeto = mergeTrajeto(oldRoot.trajeto, nextRoot.trajeto);
+  return merged;
+}
+
+function writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies, { reset = false } = {}) {
   const config = { cidade: city, uf: state.toUpperCase().slice(0, 2), cargo_alvo: targetRole,
     tecnologias: technologies, trajeto: commute, pdf_engine: pdfEngine };
   if (python) config.python = python;
-  writeJsonAtomically(CONFIG_PATH, config, { privateFile: true });
-  process.stdout.write('config.local.json gravado.\n');
+
+  let finalConfig = config;
+  if (!reset && existsSync(CONFIG_PATH)) {
+    const existing = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+    finalConfig = mergeConfig(existing, config);
+  }
+  writeJsonAtomically(CONFIG_PATH, finalConfig, { privateFile: true });
+  process.stdout.write(reset ? 'config.local.json substituído (reset).\n' : 'config.local.json gravado e mesclado.\n');
 }
 async function main() {
+  const resetConfig = process.argv.includes('--reset-config') || process.argv.includes('--reset');
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     process.stdout.write('=== Anbu-ops — setup ===\n');
@@ -191,10 +260,20 @@ async function main() {
       technologies.push({ nome: name, nivel: level });
     }
     if (existsSync(CONFIG_PATH)) {
-      const overwrite = (await ask(rl, 'config.local.json já existe. Substituir? (s/N)')).toLowerCase();
-      if (!['s', 'sim'].includes(overwrite)) process.stdout.write('Configuração existente preservada.\n');
-      else writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies);
-    } else writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies);
+      if (resetConfig) {
+        process.stdout.write('Flag de reset ativa: config.local.json será substituído; chaves extras não serão preservadas.\n');
+        writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies, { reset: true });
+      } else {
+        const update = (await ask(rl, 'config.local.json já existe. Atualizar e mesclar preservando chaves extras? (s/N)')).toLowerCase();
+        if (!['s', 'sim'].includes(update)) {
+          process.stdout.write('Configuração existente preservada.\n');
+        } else {
+          writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies, { reset: false });
+        }
+      }
+    } else {
+      writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies, { reset: resetConfig });
+    }
     process.stdout.write('\n[5/5] Contato local\n');
     const contact = await askContact(rl);
     if (contact) {

@@ -24,13 +24,14 @@ export const DEFAULT_TTL_DAYS = 60;
 export const MAX_TTL_DAYS = 3650;
 export const MAX_HISTORY_BYTES = 8 * 1024 * 1024;
 
-const ENTRY_KEYS = ['id', 'canonicalUrl', 'companyKey', 'titleKey', 'company', 'title', 'status', 'seenAt', 'updatedAt'];
+const ENTRY_KEYS = ['id', 'canonicalUrl', 'companyKey', 'titleKey', 'company', 'title', 'motivo', 'status', 'seenAt', 'updatedAt'];
 const PROTECTED_NAMES = new Set([
   'claude.md', 'conventions.md', 'opencode.json', 'gemini.md', '.clinerules', 'agents.md',
 ]);
 const PRIVATE_NAMES = new Set(['contato.local.json', 'config.local.json', 'secrets.json', '.env']);
 const BLOCKED_SEGMENTS = new Set(['.git', 'third_party']);
 const ID_LIMIT = 128;
+const REASON_LIMIT = 300;
 
 export class HistoryError extends Error {
   constructor(message, code = 'HISTORY_ERROR') {
@@ -164,6 +165,7 @@ function orderedEntry(entry) {
     titleKey: entry.titleKey ?? '',
     company: entry.company ?? '',
     title: entry.title ?? '',
+    ...(entry.motivo ? { motivo: entry.motivo } : {}),
     status: entry.status,
     seenAt: entry.seenAt,
     updatedAt: entry.updatedAt,
@@ -178,6 +180,7 @@ function gateEntryPii(entry) {
     titleKey: entry.titleKey,
     company: entry.company,
     title: entry.title,
+    motivo: entry.motivo,
   });
 }
 
@@ -209,6 +212,7 @@ function sanitizeStoredEntry(raw, lineNumber) {
   }
   const company = sanitizeText(raw.company ?? '', LIMITS.company);
   const title = sanitizeText(raw.title ?? '', LIMITS.title);
+  const motivo = sanitizeText(raw.motivo ?? '', REASON_LIMIT).trim();
   const entry = orderedEntry({
     id: sanitizeText(raw.id ?? '', ID_LIMIT).trim(),
     canonicalUrl,
@@ -216,6 +220,7 @@ function sanitizeStoredEntry(raw, lineNumber) {
     titleKey: normalizeForMatch(raw.titleKey || title),
     company,
     title,
+    motivo,
     status: raw.status,
     seenAt: raw.seenAt,
     updatedAt: raw.updatedAt,
@@ -309,6 +314,7 @@ function buildEntry(raw, { nowIso }) {
     : '';
   const rawCompany = typeof raw.company === 'string' ? raw.company : '';
   const rawTitle = typeof raw.title === 'string' ? raw.title : '';
+  const rawMotivo = typeof raw.motivo === 'string' ? raw.motivo : '';
   const rawCompanyKey = typeof raw.companyKey === 'string' ? raw.companyKey : '';
   const rawTitleKey = typeof raw.titleKey === 'string' ? raw.titleKey : '';
   const seenAt = raw.seenAt === undefined ? nowIso : raw.seenAt;
@@ -320,6 +326,7 @@ function buildEntry(raw, { nowIso }) {
     canonicalUrl: rawUrl,
     company: rawCompany,
     title: rawTitle,
+    motivo: rawMotivo,
     companyKey: rawCompanyKey,
     titleKey: rawTitleKey,
   });
@@ -328,6 +335,7 @@ function buildEntry(raw, { nowIso }) {
   if (rawUrl.trim() !== '' && canonicalUrl === '') throw new HistoryError('URL canônica inválida', 'HISTORY_USAGE');
   const company = sanitizeText(rawCompany, LIMITS.company);
   const title = sanitizeText(rawTitle, LIMITS.title);
+  const motivo = sanitizeText(rawMotivo, REASON_LIMIT).trim();
   const companyKey = normalizeForMatch(company || rawCompanyKey);
   const titleKey = normalizeForMatch(title || rawTitleKey);
   const entry = orderedEntry({
@@ -337,6 +345,7 @@ function buildEntry(raw, { nowIso }) {
     titleKey,
     company,
     title,
+    motivo,
     status,
     seenAt,
     updatedAt,
@@ -350,7 +359,7 @@ function buildEntry(raw, { nowIso }) {
 
 function mergeGroup(group, incoming, { preserveStatus, allowDowngrade = false, nowIso, ttlDays }) {
   const base = orderedEntry(group.length > 0 ? group[0] : incoming);
-  const fields = ['id', 'canonicalUrl', 'companyKey', 'titleKey', 'company', 'title'];
+  const fields = ['id', 'canonicalUrl', 'companyKey', 'titleKey', 'company', 'title', 'motivo'];
   for (const other of group.slice(1)) {
     for (const field of fields) {
       if (!base[field] && other[field]) base[field] = other[field];
@@ -361,6 +370,7 @@ function mergeGroup(group, incoming, { preserveStatus, allowDowngrade = false, n
     for (const field of fields) {
       if (!base[field] && incoming[field]) base[field] = incoming[field];
     }
+    if (incoming.motivo) base.motivo = incoming.motivo;
     if (Date.parse(incoming.seenAt) < Date.parse(base.seenAt)) base.seenAt = incoming.seenAt;
   }
   if (!base.companyKey) base.companyKey = normalizeForMatch(base.company);
@@ -537,7 +547,7 @@ const USAGE = `Uso:
 
 Arquivo padrão: ${DEFAULT_HISTORY_REL} (ignorado pelo Git).
 O histórico grava só metadados: id, canonicalUrl, companyKey, titleKey, company,
-title, status, seenAt e updatedAt. Nunca grava descrição, currículo ou PII.
+title, motivo (opcional), status, seenAt e updatedAt. Nunca grava descrição, currículo ou PII.
 --ttl-days (padrão 60) expira apenas vista/descartada; inscrita nunca expira.
 
 Record:
@@ -546,6 +556,7 @@ Record:
   --url <url>            URL pública canônica
   --company <texto>      empresa
   --title <texto>        título da vaga
+  --motivo <texto>       motivo opcional, especialmente para descartada
   --file <caminho>       caminho do JSONL (também aceita --history)
   --force-status         permite rebaixar inscrita para vista/descartada no record manual
   --json                 imprime somente JSON determinístico em stdout
@@ -560,6 +571,8 @@ const VALUE_FLAGS = new Map([
   ['--url', 'url'],
   ['--company', 'company'],
   ['--title', 'title'],
+  ['--motivo', 'motivo'],
+  ['--reason', 'motivo'],
 ]);
 const BOOL_FLAGS = new Map([['--json', 'json'], ['--help', 'help'], ['-h', 'help'], ['--force-status', 'forceStatus']]);
 const COMMANDS = new Set(['check', 'record', 'list', 'stats']);
@@ -567,7 +580,7 @@ const COMMANDS = new Set(['check', 'record', 'list', 'stats']);
 export function parseCliArgs(argv) {
   const args = {
     command: undefined, file: undefined, ttlDays: undefined, status: undefined,
-    id: undefined, url: undefined, company: undefined, title: undefined,
+    id: undefined, url: undefined, company: undefined, title: undefined, motivo: undefined,
     forceStatus: false, json: false, help: false,
   };
   for (let i = 0; i < argv.length; i++) {
@@ -637,6 +650,7 @@ export async function main(argv = process.argv.slice(2)) {
         canonicalUrl: args.url,
         company: args.company,
         title: args.title,
+        motivo: args.motivo,
         status: args.status,
         seenAt: nowIso,
         updatedAt: nowIso,
@@ -670,7 +684,7 @@ export async function main(argv = process.argv.slice(2)) {
         process.stdout.write(JSON.stringify(active, null, 2) + '\n');
       } else {
         for (const entry of active) {
-          process.stdout.write(`${entry.status} | ${entry.company || '-'} | ${entry.title || '-'} | ${entry.canonicalUrl || '-'} | ${entry.id || '-'}\n`);
+          process.stdout.write(`${entry.status} | ${entry.company || '-'} | ${entry.title || '-'} | ${entry.canonicalUrl || '-'} | ${entry.id || '-'}${entry.motivo ? ` | motivo: ${entry.motivo}` : ''}\n`);
         }
       }
       return 0;

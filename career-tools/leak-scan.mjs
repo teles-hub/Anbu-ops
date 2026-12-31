@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Anbu-ops privacy scanner. Diagnostics never include matched values.
-// Usage: node career-tools/leak-scan.mjs [--root DIR] [--strict] [--json] [--history] [--history-range <rev-range>]
+// Usage: node career-tools/leak-scan.mjs [--root DIR] [--file FILE] [--strict] [--json] [--history] [--history-range <rev-range>]
 // Exit: 0 = clean (or warnings without --strict); 1 = findings; 2 = usage/runtime error.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -39,12 +39,16 @@ function validateHistoryRange(value) {
 }
 
 function parseArgs(argv) {
-  const options = { root: SCRIPT_ROOT, strict: false, json: false, history: false, historyRange: null };
+  const options = { root: SCRIPT_ROOT, file: null, strict: false, json: false, history: false, historyRange: null };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === '--root') {
       if (!argv[i + 1] || argv[i + 1].startsWith('--')) throw new Error('--root exige um diretório.');
       options.root = resolve(argv[++i]);
+    } else if (arg === '--file' || arg.startsWith('--file=')) {
+      const raw = arg === '--file' ? argv[++i] : arg.slice('--file='.length);
+      if (!raw || raw.startsWith('--')) throw new Error('--file exige um arquivo.');
+      options.file = resolve(raw);
     } else if (arg === '--strict') options.strict = true;
     else if (arg === '--json') options.json = true;
     else if (arg === '--history') options.history = true;
@@ -54,6 +58,9 @@ function parseArgs(argv) {
       options.history = true;
     } else if (arg === '--help' || arg === '-h') options.help = true;
     else throw new Error('argumento não reconhecido.');
+  }
+  if (options.file && (options.history || options.historyRange)) {
+    throw new Error('--file não pode ser combinado com --history ou --history-range.');
   }
   return options;
 }
@@ -296,7 +303,51 @@ function main() {
   try { options = parseArgs(process.argv.slice(2)); }
   catch (error) { process.stderr.write(`leak-scan: ${error.message}\n`); process.exit(2); }
   if (options.help) {
-    process.stdout.write('Uso: node career-tools/leak-scan.mjs [--root DIR] [--strict] [--json] [--history] [--history-range <rev-range>]\n');
+    process.stdout.write('Uso: node career-tools/leak-scan.mjs [--root DIR] [--file FILE] [--strict] [--json] [--history] [--history-range <rev-range>]\n');
+    process.stdout.write('Dica: --history completo pode ser lento; prefira --history-range <base>..HEAD para auditoria incremental.\n');
+    return;
+  }
+  if (options.file) {
+    let fileStat;
+    try { fileStat = lstatSync(options.file); }
+    catch { process.stderr.write('leak-scan: arquivo --file ausente ou inválido.\n'); process.exit(2); }
+    if (!fileStat.isFile()) { process.stderr.write('leak-scan: --file exige um arquivo regular.\n'); process.exit(2); }
+    let allowlist;
+    try { allowlist = loadAllowlist(SCRIPT_ROOT); }
+    catch (error) { process.stderr.write(`leak-scan: ${error.message}\n`); process.exit(2); }
+    const rules = compileRules();
+    let text;
+    try { text = readFileSync(options.file, 'utf8'); }
+    catch { process.stderr.write('leak-scan: não foi possível ler o arquivo informado em --file.\n'); process.exit(2); }
+    const relInside = relative(SCRIPT_ROOT, options.file).split(sep).join('/');
+    const rel = relInside && !relInside.startsWith('../') ? relInside : basename(options.file);
+    const findings = [];
+    const warnings = [];
+    for (const finding of scanText(text, rel, allowlist, rules)) {
+      const isThirdParty = rel.split('/')[0] === 'third_party';
+      const severity = finding.severity === 'error' && isThirdParty ? 'warning' : finding.severity;
+      (severity === 'error' ? findings : warnings).push({ ...finding, severity });
+    }
+    const all = [...findings, ...warnings];
+    const summary = {
+      status: findings.length || (options.strict && warnings.length) ? 'findings' : warnings.length ? 'warnings' : 'clean',
+      errors: findings.length,
+      warnings: warnings.length,
+      ignored: 0,
+      filesScanned: 1,
+      historyScanned: false,
+    };
+    const serialize = ({ path, line, id, severity, message, commit }) => ({ path, line, id, severity, message, ...(commit ? { commit } : {}) });
+    if (options.json) {
+      process.stdout.write(`${JSON.stringify({ summary, findings: all.map(serialize), ignoredFindings: [] }, null, 2)}\n`);
+    } else {
+      for (const item of all) {
+        const prefix = item.severity === 'error' ? 'FAIL' : 'WARN';
+        process.stdout.write(`${prefix} ${item.path}:${item.line} [${item.id}] ${item.message}\n`);
+      }
+      process.stdout.write(`leak-scan: ${summary.status} — ${summary.errors} falha(s), ${summary.warnings} aviso(s), 1 arquivo(s) analisado(s).\n`);
+    }
+    process.exitCode = findings.length || (options.strict && warnings.length) ? 1 : 0;
     return;
   }
   if (!existsSync(options.root) || !lstatSync(options.root).isDirectory()) { process.stderr.write('leak-scan: diretório raiz ausente ou inválido.\n'); process.exit(2); }

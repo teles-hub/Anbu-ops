@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { extractPublicCep } from './commute-class.mjs';
+import { extractPublicCep, extractScheduleWindow, detectSchedulePeriod, buildScheduleAlerts } from './commute-class.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const runner = join(here, 'commute-class.mjs');
@@ -24,6 +24,7 @@ const trajeto = {
     amarelo: ['bairro amarelo'],
     vermelho: ['bairro vermelho'],
   },
+  horarios: { aula_termina: '18:00' },
 };
 writeFileSync(configPath, JSON.stringify({ cidade: 'Exemplolândia', uf: 'EX', trajeto }), 'utf8');
 
@@ -67,6 +68,12 @@ assert.ok(/CEP|bairro/i.test(indef.motivo), indef.motivo);
 // CEP fora da tabela → amarelo revisar (nunca verde)
 const desconhecido = expect(['--modalidade', 'presencial', '--dias-presenciais', '5', '--cep', '55555-000'], 'amarelo');
 assert.ok(/revis/i.test(desconhecido.motivo), desconhecido.motivo);
+
+// Prefixo desconhecido não pode impedir fallback seguro por bairro cadastrado.
+const cepBairroConhecido = run(['--modalidade', 'presencial', '--dias-presenciais', '5', '--cep', '55555-000', '--bairro', 'Vila Exemplo']);
+assert.equal(cepBairroConhecido.classe, 'verde', JSON.stringify(cepBairroConhecido));
+assert.equal(cepBairroConhecido.selo_local, 'estimado_por_bairro');
+assert.ok(cepBairroConhecido.alertas.some((alerta) => /prefixo fora da tabela/i.test(alerta)), JSON.stringify(cepBairroConhecido.alertas));
 
 // Modalidade ausente → alerta de confirmação
 const semMod = run(['--dias-presenciais', '2', '--cep', '11111-000']);
@@ -122,6 +129,36 @@ const multiplos = extractPublicCep(cepA + ' e ' + cepB);
 assert.equal(multiplos.cep, null);
 assert.equal(multiplos.ambiguo, true);
 assert.equal(multiplos.candidatos, 2);
+
+// JSON-LD: só JobPosting é fonte de local; Organization é ignorada.
+const jobPostingLd = '<script type="application/ld+json">{"@type":"JobPosting","jobLocation":{"address":{"postalCode":"' + cepA + '"}}}</script>';
+const jobPostingCep = extractPublicCep(jobPostingLd);
+assert.equal(jobPostingCep.cep, cepAFlat);
+assert.equal(jobPostingCep.origem, 'json-ld');
+const organizationLd = '<script type="application/ld+json">{"@type":"Organization","address":{"postalCode":"' + cepB + '"}}</script>';
+const organizationCep = extractPublicCep(organizationLd);
+assert.equal(organizationCep.cep, null);
+assert.equal(organizationCep.origem, 'ausente');
+const graphLd = '<script type="application/ld+json">{"@graph":[{"@type":"Organization","address":{"postalCode":"' + cepB + '"}},{"@type":"JobPosting","jobLocation":{"address":{"postalCode":"' + cepA + '"}}}]}</script>';
+assert.equal(extractPublicCep(graphLd).cep, cepAFlat);
+
+// Horário público da vaga é comparado com aula_termina configurável.
+assert.deepEqual(extractScheduleWindow('Horário: 14h às 20h.'), { startMin: 14 * 60, endMin: 20 * 60, raw: '14h às 20h' });
+assert.deepEqual(extractScheduleWindow('Jornada: 13:30-19:30'), { startMin: 13 * 60 + 30, endMin: 19 * 60 + 30, raw: '13:30-19:30' });
+assert.equal(detectSchedulePeriod('Horário: tarde, das 13h às 19h.'), 'tarde');
+assert.ok(buildScheduleAlerts('Horário: noite', {}).some((a) => /Turno público informado: noite/i.test(a)));
+assert.ok(
+  buildScheduleAlerts('Horário: 18:10-22:00', { aula_termina: '18:00', deslocamento_min: 30 })
+    .some((a) => /Margem curta/i.test(a)),
+);
+assert.ok(
+  buildScheduleAlerts('Horário: 08:30-12:00', { saida_origem: '08:00', deslocamento_min: 60 })
+    .some((a) => /pode chegar após o início/i.test(a)),
+);
+const scheduleFile = join(dir, 'vaga-horario.txt');
+writeFileSync(scheduleFile, 'Vaga fictícia.\nHorário: 14h às 20h.\n', 'utf8');
+const scheduleRun = run(['--modalidade', 'presencial', '--dias-presenciais', '5', '--in', scheduleFile]);
+assert.ok(scheduleRun.alertas.some((alerta) => /Conflito potencial de horário/i.test(alerta)), JSON.stringify(scheduleRun.alertas));
 
 // CLI --in lê texto público local e classifica CEP exato.
 const vacancyFile = join(dir, 'vaga-publica.txt');

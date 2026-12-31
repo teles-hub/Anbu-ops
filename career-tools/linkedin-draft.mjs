@@ -60,6 +60,12 @@ const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (ch) => (
 
 const normalizeText = (value) => String(value).replace(/\r\n?/g, '\n').trim();
 
+export function normalizeCardLabel(value) {
+  return normalizeText(value)
+    .replace(/^\s*(?:card\s+)?([1-3])\s*(?:[.)·:–-]\s+|\s+)(?=\S)/i, '')
+    .trim();
+}
+
 export function normalizeDraft(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new DraftError('JSON inválido: a raiz deve ser um objeto {title, subtitle, cards}');
@@ -85,9 +91,9 @@ export function normalizeDraft(value) {
     const content = Array.isArray(card.content)
       ? card.content.map((line) => String(line).trim()).filter(Boolean).join('\n')
       : normalizeText(rawContent);
-    const label = card.label === undefined
+    const label = normalizeCardLabel(card.label === undefined
       ? KINDS.get(kind).label
-      : normalizeText(card.label);
+      : card.label);
     if (!label || label.length > 80) throw new DraftError(`cards[${index}].label inválido`);
     return { kind, label, content };
   });

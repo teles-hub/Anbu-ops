@@ -9,7 +9,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   LIMITS, PrivacyGateError, assertPrivacySafe, dedupePostings, filterPostings, findPiiKinds,
-  normalizeModality, normalizePosting, normalizeSourceUrl, parseAtom, parseHtmlPosting,
+  normalizeModality, normalizePosting, normalizeSourceUrl, isSameOrSubdomain, parseAtom, parseHtmlPosting,
   parseJsonFeedText, parseJsonlText, parseRss, parseXmlFeed, sanitizeHtmlToText, sanitizeText,
   sortPostings, validateMapping,
 } from './job-search-parse.mjs';
@@ -25,6 +25,16 @@ import { readHistory, recordHistoryEntry } from './job-history.mjs';
 const here = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(here, '..');
 const CLI = join(here, 'job-search.mjs');
+
+assert.equal(isSameOrSubdomain('https://acme.gupy.io/jobs/1', 'gupy.io'), true);
+assert.equal(isSameOrSubdomain('gupy.io', 'gupy.io'), true);
+assert.equal(isSameOrSubdomain('https://123vagas.com.br/vaga', 'vagas.com'), false);
+assert.equal(isSameOrSubdomain('vagas.com.br', 'vagas.com'), false);
+assert.equal(isSameOrSubdomain('evilgupy.io', 'gupy.io'), false);
+assert.equal(isSameOrSubdomain('não-é-url', 'gupy.io'), false);
+assert.equal(isSameOrSubdomain('https://' + ['user', '@'].join('') + 'acme.gupy.io:443/jobs?x=1', 'gupy.io'), true);
+assert.equal(isSameOrSubdomain('acme.gupy.io.', 'gupy.io'), true);
+assert.equal(isSameOrSubdomain('gupy.io.evil.com', 'gupy.io'), false);
 
 // ---------------------------------------------------------------------------
 // Runtime-only synthetic PII (never stored as complete literals in git)

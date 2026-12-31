@@ -325,9 +325,9 @@
     },
     {
       "id": "hashtag-wall",
-      "regex": "(?:#[\\wÀ-ÿ]+\\s*){5,}",
+      "regex": "(?:#[\\wÀ-ÿ]+\\s*){8,}",
       "name": "Muro de hashtags",
-      "fix": "No máximo três, só se forem categorias reais."
+      "fix": "No máximo 7; 8 ou mais formam parede. Use apenas categorias reais."
     },
     {
       "id": "as-an-ai",

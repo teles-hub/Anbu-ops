@@ -83,11 +83,16 @@ Se `config.local.json` ou `career-data/contato.local.json` não existir:
   1. Triar requisitos da vaga (só itens aderentes; `front-end/UX-UI` apenas se pedido).
   2. Garantir que `output/_tmp/` existe e escrever o rascunho sem PII em `output/_tmp/`
      (telefone/e-mail como placeholders); nunca criar `cv-*` prematuro em `output/`.
-  3. Executar os 8 avaliadores de `skills/banca-8-avaliadores.md` sobre o rascunho contra a
-     vaga; corrigir defeitos reais factíveis e reavaliar o critério afetado (máx. 2 ciclos
-     internos).
-  4. Validar o rascunho com `check-facts-ptbr.mjs` e `skills/li-human/detect.py --cv --json`.
-  5. Compilar UMA vez (`--version 1`, template `ats-1p`, `--layout auto`, 1 página,
+  3. Humanizar o rascunho com `skills/li-human/humanize.py` antes da banca.
+  4. Executar as 8 perspectivas/avaliadores de `skills/banca-8-avaliadores.md` sobre o
+     rascunho humanizado contra a vaga, em sequência dentro de **1 único subagente/sessão**;
+     não disparar 8 subagentes paralelos. Se a ferramenta exigir divisão, o teto é 4
+     subagentes, apenas com justificativa explícita, mantendo ordem e scorecard único.
+     Corrigir defeitos reais factíveis e reavaliar o critério afetado (máx. 2 ciclos internos).
+  5. Validar a versão final pós-banca com `check-facts-ptbr.mjs` e
+     `skills/li-human/detect.py --cv --json`; se a banca editar a prosa, reaplicar o
+     humanizador ao texto final antes destes gates.
+  6. Compilar UMA vez (`--version 1`, template `ats-1p`, `--layout auto`, 1 página,
      `--verify-python --strict`), imprimir o scorecard compacto dos 8 avaliadores e, após
      gerar/validar o `_v1` em `output/`, apagar apenas o conteúdo de `output/_tmp/`.
 - **Ciclo de vida de `output/_tmp/`:** no início da execução, criar `output/_tmp/` se não
@@ -118,11 +123,15 @@ Ordem invariável para qualquer texto de vaga/rascunho de currículo:
    informados. O rascunho fica em `output/_tmp/`, sem telefone/e-mail (`{{TELEFONE}}`/`{{EMAIL}}`),
    e nunca vira `cv-*` prematuro em `output/`.
 3. **Humanizador** — `node career-tools/run-python.mjs skills/li-human/humanize.py <rascunho> -o <limpo>`.
-4. **Banca de 8 avaliadores** — obrigatória sobre o rascunho em `output/_tmp/` contra a vaga, seguindo
-   `skills/banca-8-avaliadores.md`; corrigir defeitos reais factíveis e reavaliar o critério
-   afetado (máx. 2 ciclos internos). Avaliação sem PII: sem telefone/e-mail no rascunho ou no
-   relatório; emitir ao final o scorecard compacto de 8 linhas.
-5. **Validação final do rascunho** — `node career-tools/check-facts-ptbr.mjs <rascunho> --source <cv.md> --facts <cv-facts.json> --json`
+4. **Banca de 8 perspectivas** — obrigatória sobre o rascunho humanizado em `output/_tmp/`
+   contra a vaga, seguindo `skills/banca-8-avaliadores.md`. As 8 perspectivas são passos
+   sequenciais dentro de **1 único subagente/sessão**, nunca 8 chamadas paralelas; teto de
+   4 subagentes apenas com justificativa. Corrigir defeitos reais factíveis e reavaliar o
+   critério afetado (máx. 2 ciclos internos). Avaliação sem PII: sem telefone/e-mail no
+   rascunho ou no relatório; emitir ao final o scorecard compacto de 8 linhas.
+5. **Validação final do rascunho** — após a banca e eventuais edições, reaplicar o
+   humanizador à prosa final quando ela tiver sido alterada; depois rodar
+   `node career-tools/check-facts-ptbr.mjs <rascunho> --source <cv.md> --facts <cv-facts.json> --json`
    e `node career-tools/run-python.mjs skills/li-human/detect.py <rascunho> --cv --json`.
    `check-facts` `exit 0` libera; `exit 1` exige correção; `exit 2` é erro de configuração.
 6. **Compilação única do PDF (`_v1`)** — `node career-tools/pdf-cv.mjs --input <cv.local.json>
@@ -143,12 +152,12 @@ Ordem invariável para qualquer texto de vaga/rascunho de currículo:
 
 Toda vez que gerar um PDF `_v1` final para uma vaga, a resposta deve sempre trazer:
 
-1. **Currículo:** caminho do PDF `_v1` em `output/` (aberto no visualizador padrão) + scorecard dos 8 avaliadores e nota do `detect.py --cv`.
+1. **Currículo:** caminho do PDF `_v1` em `output/` (aberto no visualizador padrão) + scorecard dos 8 avaliadores e nota do `detect.py --cv`; imprimir literalmente `verification=<pypdf|manual-required>` e, quando o verificador medir a página, `MediaBox: <widthPt> x <heightPt> pt` (A4 esperado ~595.28 x 841.89), além do resumo do `leak-scan.mjs --root . --json` pós-geração (`errors`, `warnings`, `ignored`).
 2. **Vaga e link:** nome exato da vaga + URL direta oficial de inscrição (aprovada pelo `posting-guard`).
 3. **Resumo da empresa:** 2–4 linhas (setor, atuação, contexto da vaga — apenas fatos públicos verificados).
 4. **Aderência (Fit) transparente:** nota `0–100` separada em **Atendido**, **Parcial (em estudo)** e **Gap real** (proibido omitir requisitos ausentes como `JavaScript`/`React` em vagas front-end).
-5. **Logística e bolsa:** modalidade, local/zona, saída do `commute-class`, carga horária e bolsa (`"não informado"` se ausente).
-6. **Status e alertas:** data da verificação, prazo, exigências extras (portfólio, teste, inglês) e alertas do `posting-guard`.
+5. **Logística e bolsa:** modalidade, local/zona, saída do `commute-class` ou, sem endereço/CEP público, a linha literal `trajeto não avaliado (sem endereço/CEP publicado)`, carga horária e bolsa (`"não informado"` se ausente).
+6. **Status e alertas:** data da verificação, `datePosted`, `validThrough`/prazo e data atual do sistema, com checagem de consistência de datas (prazo passado encerra a vaga; data futura/inválida gera alerta), exigências extras (portfólio, teste, inglês) e alertas do `posting-guard`.
 7. **Preparação rápida:** 1 linha com os principais gaps para revisar antes da entrevista + 2–3 linhas de rascunho para *"Por que essa vaga?"*.
 ## 4. Privacidade e limites técnicos
 
@@ -196,7 +205,7 @@ Toda vez que gerar um PDF `_v1` final para uma vaga, a resposta deve sempre traz
   3. **Última opção online (`firecrawl`):** **somente** se os passos 1 e 2 não estiverem disponíveis ou falharem, registre em 1 linha o motivo exato e só então recorra a `firecrawl_search`/`firecrawl_scrape`.
   4. **Regras iguais para qualquer alternativa:** envie apenas termos públicos/genéricos (cargo, stack, modalidade, cidade/eixo aproximado — **zero PII**). Todo resultado obtido por qualquer ferramenta continua obrigatório passar pela **Allowlist (Níveis 1/2/3)**, **Vaga Viva** e `posting-guard.mjs` antes do Top 3–5.
   5. **Fallback offline (se nenhuma opção online responder):** peça snapshot/manifesto local para usar com `job-search.mjs --input <arquivo>`.
-- **Disciplina de `RATE_LIMITED` e orçamento de scrapes:** após um canal retornar `RATE_LIMITED` com cooldown/espera na mesma rodada, é proibido repetir esse canal. Antes de escalar para `firecrawl`, registre em 1 linha o motivo exato da falha do canal anterior. Filtre primeiro por trilha/área, senioridade (estágio/júnior), título, modelo de trabalho e data; só abra página completa no `firecrawl` após essa triagem, com teto conservador por rodada — não gaste scrapes em ~10 páginas de área de baixa prioridade ou de Júnior com anos de experiência sem pré-filtro.
+- **Disciplina de `RATE_LIMITED`, circuit breaker e orçamento de scrapes:** após um canal retornar `RATE_LIMITED` com cooldown/espera na mesma rodada, é proibido repetir esse canal. Em `websearch`, Exa/agent-reach e equivalentes, erros 402, cota, auth/401/403 ou rate limit repetido acionam circuit breaker: pare de tentar esse canal na execução, registre o motivo exato em 1 linha e use o fallback sequencial; nunca dispare chamadas paralelas para Exa/`websearch` para contornar a falha. Antes de escalar para `firecrawl`, registre em 1 linha o motivo exato da falha do canal anterior. Filtre primeiro por trilha/área, senioridade (estágio/júnior), título, cidade/UF, modalidade e data usando snippet/metadados; descarte incompatibilidade explícita de localidade/modalidade antes de baixar HTML completo. Se cidade/UF/modalidade estiverem ausentes, não invente, mas só abra página completa após o restante do pré-filtro, com teto conservador por rodada — não gaste scrapes em ~10 páginas de área de baixa prioridade, localidade incompatível ou Júnior com anos de experiência sem pré-filtro.
 - Cadeia de triagem:
   1. Fonte pública: `node career-tools/job-search.mjs --sources <manifesto> --allow-network`
      ou coletor externo desacoplado (fora do repositório) entregue via `--input <arquivo>`
@@ -208,14 +217,16 @@ Toda vez que gerar um PDF `_v1` final para uma vaga, a resposta deve sempre traz
   3. `commute-class.mjs` - quando houver modalidade e trajeto informados.
   4. Checkpoint humano - apresente link, resumo, veredito, trajeto e gaps; aguarde aprovação
      explícita antes de continuar.
-  5. Somente após aprovação: banca/matching -> `li-human` -> `check-facts-ptbr.mjs` ->
-     `render-cv-local.mjs` -> `leak-scan.mjs` (ou o wrapper `finalize-cv.mjs`).
+  5. Somente após aprovação: matching -> `humanize.py` -> banca de 8 perspectivas ->
+     `check-facts-ptbr.mjs`/`detect.py` -> `pdf-cv.mjs` (ou `render-cv-local.mjs`/
+     `finalize-cv.mjs` para Markdown) -> `leak-scan.mjs`.
 - **Política de localização e CEP (proibido estimar CEP de cabeça):** use dados públicos da vaga e ordem determinística:
-  1. Extraia CEP exato do texto completo, rodapé e metadados/JSON-LD (`\b\d{5}-?\d{3}\b`) e use o selo `cep_exato_vaga`.
+  1. Extraia CEP exato do texto visível, rodapé e metadados JSON-LD do tipo `JobPosting` (ou `@graph`/array que contenha `JobPosting`); JSON-LD de `Organization` ou outro tipo não é fonte de local da vaga. Use o selo `cep_exato_vaga`.
   2. Futuro/opcional: consulte apenas o endereço público da empresa (`logradouro + cidade + UF`), nunca a origem do usuário, em base pública com match inequívoco → `cep_publico_consultado`.
-  3. Planejado para `v1.1` no `commute-class`: fallback por tabela local de bairro/polo retornando faixa, não precisão falsa → `estimado_por_bairro`.
+  3. Implementado no `commute-class`: fallback por tabela local de bairro/polo quando o prefixo do CEP é desconhecido, retornando faixa e selo `estimado_por_bairro`; se bairro e CEP forem desconhecidos, mantenha resultado amarelo/indeterminado.
   4. Se houver só cidade/UF, sem bairro/CEP → `indeterminado` e checagem manual no mapa.
   Nunca invente ou aproxime dígitos de CEP nem envie origem privada do usuário + destino para API externa.
+- **Horário opcional do commute:** `trajeto.horarios.aula_termina` (fim da aula/compromisso), `trajeto.horarios.deslocamento_min` (margem estimada de deslocamento) e `trajeto.horarios.saida_origem` (horário de saída da origem) são chaves locais opcionais. O script compara janelas/turnos publicados e gera alertas conservadores; não calcula rota, trânsito ou transporte real.
 - **Allowlist de fontes seguras antes do Top 3–5:**
   - **Nível 1 (prioridade/direto):** páginas oficiais de carreiras das empresas e ATS/plataformas
     consolidadas: `Gupy` (`*.gupy.io`), `Greenhouse`, `Lever`, `Ashby`, `Workday`,
@@ -249,8 +260,15 @@ Toda vez que gerar um PDF `_v1` final para uma vaga, a resposta deve sempre traz
   grava apenas vagas aprovadas como `vista`. O status `inscrita` só pode ser registrado após
   confirmação explícita do usuário; nenhuma automação grava `inscrita`.
 - Proibido: scraping ou leitura autenticada de LinkedIn, GitHub e portais, uso de
-  cookies/sessões/login, burlar authwall, CAPTCHA ou rate limit, auto-candidatura e envio
-  automático de currículo.
+  cookies/sessões/login, burlar authwall, CAPTCHA, desafio JS/cookie ou rate limit,
+  auto-candidatura e envio automático de currículo.
+- **Parada imediata em bloqueio público:** se LinkedIn, CIEE, Nube ou qualquer portal
+  retornar 429, authwall, login obrigatório, desafio JS/cookie, paywall ou bloqueio de
+  scrape, pare a coleta automática naquele portal. É proibido falsificar User-Agent
+  (incluindo fingir Googlebot), rotacionar identidade para contornar bloqueio, explorar
+  endpoint interno/privado ou tentar bypass de desafio. Use apenas o link oficial do ATS
+  quando disponível ou peça ao usuário o texto/HTML público salvo manualmente; então rode
+  `posting-guard`, `commute-class --in` e a triagem normalmente sobre esse arquivo.
 - Coletor externo opcional (ex.: Reach) é desacoplado, fica fora do repositório e nunca
   embute credenciais, cookies ou sessões. O contrato de saída e o checklist de adoção estão
   em `docs/FASE3-PESQUISA-VAGAS.md`; todo resultado dele passa pelo `posting-guard.mjs`.

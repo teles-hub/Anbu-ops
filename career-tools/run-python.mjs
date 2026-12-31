@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Roda Python REAL: env ANBU_PYTHON (caminho ou comando) OU config.local.json (chave "python").
+// Aceita comando composto simples como `py -3` e caminho entre aspas; nunca usa shell.
 // Nunca faz fallback para `python` do PATH: sem configuração, erro fail-closed (exit 2).
 // Uso: node career-tools/run-python.mjs <script.py|-c|-m> [args...]
 // Exit: código do filho; 2 para erro de config/uso.
@@ -23,20 +24,70 @@ export function buildPythonEnv(baseEnv = process.env) {
   return { ...baseEnv, PYTHONUTF8: '1', PYTHONIOENCODING: 'utf-8' };
 }
 
+// Parser mínimo de linha de comando, sem shell: preserva caminhos com espaço e
+// argumentos como `-3`, mas não interpreta operadores, pipes ou variáveis.
+export function parsePythonCommand(value) {
+  const raw = String(value ?? '').trim();
+  if (!raw) bad('comando Python vazio.');
+
+  const tokens = [];
+  let current = '';
+  let quote = null;
+  let hasToken = false;
+
+  for (let i = 0; i < raw.length; i += 1) {
+    const ch = raw[i];
+    if (quote) {
+      if (ch === quote) {
+        quote = null;
+      } else if (ch === '\\' && quote === '"' && raw[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        current += ch;
+      }
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+      hasToken = true;
+    } else if (/\s/.test(ch)) {
+      if (current || hasToken) {
+        tokens.push(current);
+        current = '';
+        hasToken = false;
+      }
+    } else {
+      current += ch;
+      hasToken = true;
+    }
+  }
+
+  if (quote) bad('comando Python com aspas não fechadas.');
+  if (current || hasToken) tokens.push(current);
+  if (!tokens.length) bad('comando Python inválido.');
+  return { command: tokens[0], prefixArgs: tokens.slice(1) };
+}
+
 // Valida execução real: stub da Store e comandos inexistentes falham aqui, não só por regex/existsSync.
-function verifyPythonExecutable(p, label) {
+function verifyPythonCommand(parsed, label) {
+  const p = parsed.command;
   if (STORE_STUB_RE.test(p)) bad(`${label} aponta para o stub da Microsoft Store: ${p}`);
   if (isAbsolute(p) || p.includes('\\') || p.includes('/')) {
     if (!existsSync(p) || !statSync(p).isFile()) bad(`${label} não existe: ${p}`);
   }
-  const probe = spawnSync(p, ['-c', 'import sys; print("Python " + str(sys.version_info[0]) + "." + str(sys.version_info[1]))'], {
+  const probe = spawnSync(p, [...parsed.prefixArgs, '-c', 'import sys; print("Python " + str(sys.version_info[0]) + "." + str(sys.version_info[1]))'], {
     encoding: 'utf8',
     env: buildPythonEnv(),
   });
   if (probe.error || probe.status !== 0 || !/^Python 3\./.test((probe.stdout || '').trim())) {
-    bad(`${label} não é um Python 3 executável válido: ${p}`);
+    bad(`${label} não é um Python 3 executável válido: ${p}${parsed.prefixArgs.length ? ` ${parsed.prefixArgs.join(' ')}` : ''}`);
   }
-  return p;
+  return parsed;
+}
+
+function verifyPythonExecutable(value, label) {
+  return verifyPythonCommand(parsePythonCommand(value), label);
 }
 
 export function resolvePython(configPath = DEFAULT_CONFIG, { ignoreEnv = false } = {}) {
@@ -81,7 +132,7 @@ if (isMain()) {
     console.error(`run-python: ${e.message}`);
     process.exit(2);
   }
-  const r = spawnSync(python, args, { stdio: 'inherit', env: buildPythonEnv() });
+  const r = spawnSync(python.command, [...python.prefixArgs, ...args], { stdio: 'inherit', env: buildPythonEnv() });
   if (r.error) {
     console.error(`run-python: ${r.error.message}`);
     process.exit(2);
