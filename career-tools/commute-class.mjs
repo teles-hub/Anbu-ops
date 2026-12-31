@@ -138,29 +138,74 @@ export function parseTimeToMinutes(value) {
 
 export function extractScheduleWindow(text) {
   const source = String(text ?? '');
-  const match = /(\d{1,2})h(?:(\d{2}))?\s*(?:às|as|até|–|—|-)\s*(\d{1,2})h(?:(\d{2}))?/i.exec(source);
+  const time = '(\\d{1,2})(?:h(\\d{2})?|:(\\d{2}))';
+  const match = new RegExp(`${time}\\s*(?:às|as|até|–|—|-)\\s*${time}`, 'i').exec(source);
   if (!match) return null;
+
   const startHour = Number(match[1]);
-  const startMinute = match[2] ? Number(match[2]) : 0;
-  const endHour = Number(match[3]);
-  const endMinute = match[4] ? Number(match[4]) : 0;
+  const startMinute = Number(match[2] || match[3] || 0);
+  const endHour = Number(match[4]);
+  const endMinute = Number(match[5] || match[6] || 0);
   const startMin = startHour * 60 + startMinute;
   const endMin = endHour * 60 + endMinute;
   if (startHour > 23 || endHour > 23 || startMinute > 59 || endMinute > 59 || endMin <= startMin) return null;
   return { startMin, endMin, raw: match[0].replace(/\s+/g, ' ').trim() };
 }
 
+export function detectSchedulePeriod(text) {
+  const source = String(text ?? '');
+  const contexts = source.match(/(?:hor[aá]rio|turno|per[ií]odo|jornada|expediente)[^\n.]{0,80}/gi) || [];
+  const haystack = contexts.length ? contexts.join('\n') : '';
+  const match = /(manhã|manha|matutino|tarde|vespertino|noite|noturno)/i.exec(haystack);
+  if (!match) return null;
+  const token = norm(match[1]);
+  if (token.includes('manh') || token === 'matutino') return 'manhã';
+  if (token === 'tarde' || token === 'vespertino') return 'tarde';
+  if (token === 'noite' || token === 'noturno') return 'noite';
+  return null;
+}
+
 export function buildScheduleAlerts(text, horarios = {}) {
-  const window = extractScheduleWindow(text);
-  if (!window) return [GENERIC_SCHEDULE_ALERT];
-  const aulaTermina = parseTimeToMinutes(horarios && horarios.aula_termina);
-  if (aulaTermina === null) {
-    return [`Horário público da vaga: ${window.raw}. Confirmar encaixe com aulas/compromissos fixos.`];
+  const source = String(text ?? '');
+  const window = extractScheduleWindow(source);
+  const period = detectSchedulePeriod(source);
+  const config = horarios && typeof horarios === 'object' ? horarios : {};
+  const aulaTermina = parseTimeToMinutes(config.aula_termina);
+  const saidaOrigem = parseTimeToMinutes(config.saida_origem);
+  const deslocamento = Number.isFinite(Number(config.deslocamento_min)) ? Number(config.deslocamento_min) : null;
+
+  if (!window) {
+    if (period) {
+      return [`Turno público informado: ${period}, sem horário exato. Confirmar encaixe com aulas/compromissos e deslocamento.`];
+    }
+    return [GENERIC_SCHEDULE_ALERT];
   }
-  if (window.startMin < aulaTermina && window.endMin > aulaTermina) {
-    return [`Conflito potencial de horário: vaga ${window.raw} sobrepõe compromisso/aula até ${String(horarios.aula_termina)}.`];
+
+  if (aulaTermina === null && saidaOrigem === null && deslocamento === null) {
+    return [`Horário público da vaga: ${window.raw}. Confirmar encaixe com aulas/compromissos e deslocamento real.`];
   }
-  return [];
+
+  const alerts = [];
+  if (aulaTermina !== null && window.startMin < aulaTermina && window.endMin > aulaTermina) {
+    alerts.push(`Conflito potencial de horário: vaga ${window.raw} sobrepõe compromisso/aula até ${String(config.aula_termina)}.`);
+  } else if (aulaTermina !== null && deslocamento !== null && window.startMin >= aulaTermina) {
+    const gap = window.startMin - aulaTermina;
+    if (gap < deslocamento) {
+      alerts.push(`Margem curta: ${gap} min entre aula/compromisso e o início da vaga; deslocamento configurado em ${deslocamento} min.`);
+    }
+  }
+
+  if (saidaOrigem !== null && deslocamento !== null) {
+    const arrival = saidaOrigem + deslocamento;
+    if (arrival > window.startMin) {
+      alerts.push(`Saída da origem às ${String(config.saida_origem)} mais ${deslocamento} min de deslocamento pode chegar após o início ${window.raw}.`);
+    }
+  } else if (saidaOrigem !== null && deslocamento === null) {
+    alerts.push('Saída da origem configurada; informe deslocamento_min para comparar com o horário de início.');
+  }
+
+  if (alerts.length) alerts.push('Horário e deslocamento são estimativas configuráveis; o script não calcula rota ou transporte real.');
+  return alerts;
 }
 
 export function classify({ modalidade, dias, cep, bairro, trajeto, scheduleText = '' }) {

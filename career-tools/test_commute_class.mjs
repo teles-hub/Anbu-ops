@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { extractPublicCep, extractScheduleWindow } from './commute-class.mjs';
+import { extractPublicCep, extractScheduleWindow, detectSchedulePeriod, buildScheduleAlerts } from './commute-class.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const runner = join(here, 'commute-class.mjs');
@@ -144,6 +144,17 @@ assert.equal(extractPublicCep(graphLd).cep, cepAFlat);
 
 // Horário público da vaga é comparado com aula_termina configurável.
 assert.deepEqual(extractScheduleWindow('Horário: 14h às 20h.'), { startMin: 14 * 60, endMin: 20 * 60, raw: '14h às 20h' });
+assert.deepEqual(extractScheduleWindow('Jornada: 13:30-19:30'), { startMin: 13 * 60 + 30, endMin: 19 * 60 + 30, raw: '13:30-19:30' });
+assert.equal(detectSchedulePeriod('Horário: tarde, das 13h às 19h.'), 'tarde');
+assert.ok(buildScheduleAlerts('Horário: noite', {}).some((a) => /Turno público informado: noite/i.test(a)));
+assert.ok(
+  buildScheduleAlerts('Horário: 18:10-22:00', { aula_termina: '18:00', deslocamento_min: 30 })
+    .some((a) => /Margem curta/i.test(a)),
+);
+assert.ok(
+  buildScheduleAlerts('Horário: 08:30-12:00', { saida_origem: '08:00', deslocamento_min: 60 })
+    .some((a) => /pode chegar após o início/i.test(a)),
+);
 const scheduleFile = join(dir, 'vaga-horario.txt');
 writeFileSync(scheduleFile, 'Vaga fictícia.\nHorário: 14h às 20h.\n', 'utf8');
 const scheduleRun = run(['--modalidade', 'presencial', '--dias-presenciais', '5', '--in', scheduleFile]);
