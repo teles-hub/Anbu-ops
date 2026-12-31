@@ -875,6 +875,7 @@ function findPypdfPython() {
       addCandidate(config && config.python);
     }
   } catch { /* config ausente/inválido segue para PATH */ }
+  if (process.platform === 'win32') addCandidate('py -3');
   addCandidate('python');
   addCandidate('python3');
 
@@ -900,6 +901,9 @@ function emit(result, code, jsonMode) {
     if (result.pdf && result.pdf.written) parts.push(`pdf=${result.pdf.bytes}B`);
     if (result.verification) parts.push(`verification=${result.verification}`);
     if (result.pages !== undefined && result.pages !== null) parts.push(`pages=${result.pages}`);
+    if (result.pageSize && Number.isFinite(result.pageSize.widthPt) && Number.isFinite(result.pageSize.heightPt)) {
+      parts.push(`MediaBox: ${result.pageSize.widthPt.toFixed(2)} x ${result.pageSize.heightPt.toFixed(2)} pt`);
+    }
     if (result.mode === 'html-only' && result.status === 'pass') {
       parts.push('abra o HTML e use Ctrl+P > Salvar como PDF sem cabeçalho/rodapé');
     }
