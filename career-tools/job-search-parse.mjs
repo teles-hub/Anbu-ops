@@ -223,6 +223,26 @@ export function normalizeSourceUrl(raw) {
   return out.length > LIMITS.sourceUrl ? out.slice(0, LIMITS.sourceUrl) : out;
 }
 
+function hostnameOf(value) {
+  let candidate = String(value ?? '').trim().toLowerCase().replace(/\.$/, '');
+  if (!candidate) return '';
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(candidate)) candidate = `https://${candidate}`;
+  try {
+    return new URL(candidate).hostname.toLowerCase().replace(/\.$/, '');
+  } catch {
+    return '';
+  }
+}
+
+// Comparação por hostname: aceita host exato ou subdomínio. Nunca usa substring
+// crua, para que `123vagas.com.br` não seja tratado como `vagas.com`.
+export function isSameOrSubdomain(input, allowedHost) {
+  const host = hostnameOf(input);
+  const root = hostnameOf(allowedHost);
+  if (!host || !root) return false;
+  return host === root || host.endsWith(`.${root}`);
+}
+
 export function normalizeModality(value) {
   const s = normalizeForMatch(value);
   if (!s) return 'indefinido';

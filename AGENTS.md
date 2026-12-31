@@ -221,9 +221,9 @@ Toda vez que gerar um PDF `_v1` final para uma vaga, a resposta deve sempre traz
      `check-facts-ptbr.mjs`/`detect.py` -> `pdf-cv.mjs` (ou `render-cv-local.mjs`/
      `finalize-cv.mjs` para Markdown) -> `leak-scan.mjs`.
 - **Política de localização e CEP (proibido estimar CEP de cabeça):** use dados públicos da vaga e ordem determinística:
-  1. Extraia CEP exato do texto completo, rodapé e metadados/JSON-LD (`\b\d{5}-?\d{3}\b`) e use o selo `cep_exato_vaga`.
+  1. Extraia CEP exato do texto visível, rodapé e metadados JSON-LD do tipo `JobPosting` (ou `@graph`/array que contenha `JobPosting`); JSON-LD de `Organization` ou outro tipo não é fonte de local da vaga. Use o selo `cep_exato_vaga`.
   2. Futuro/opcional: consulte apenas o endereço público da empresa (`logradouro + cidade + UF`), nunca a origem do usuário, em base pública com match inequívoco → `cep_publico_consultado`.
-  3. Planejado para `v1.1` no `commute-class`: fallback por tabela local de bairro/polo retornando faixa, não precisão falsa → `estimado_por_bairro`.
+  3. Implementado no `commute-class`: fallback por tabela local de bairro/polo quando o prefixo do CEP é desconhecido, retornando faixa e selo `estimado_por_bairro`; se bairro e CEP forem desconhecidos, mantenha resultado amarelo/indeterminado.
   4. Se houver só cidade/UF, sem bairro/CEP → `indeterminado` e checagem manual no mapa.
   Nunca invente ou aproxime dígitos de CEP nem envie origem privada do usuário + destino para API externa.
 - **Allowlist de fontes seguras antes do Top 3–5:**

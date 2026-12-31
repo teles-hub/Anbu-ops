@@ -10,11 +10,18 @@ import { spawnSync } from 'node:child_process';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const runner = join(here, 'run-python.mjs');
-const { resolvePython, buildPythonEnv } = await import('./run-python.mjs');
+const { resolvePython, buildPythonEnv, parsePythonCommand } = await import('./run-python.mjs');
 
 // Helpers exportados
 assert.equal(typeof resolvePython, 'function');
 assert.equal(typeof buildPythonEnv, 'function');
+assert.equal(typeof parsePythonCommand, 'function');
+assert.deepEqual(parsePythonCommand('py -3'), { command: 'py', prefixArgs: ['-3'] });
+assert.deepEqual(
+  parsePythonCommand('"C:\\Program Files\\Python\\python.exe" -X utf8'),
+  { command: 'C:\\Program Files\\Python\\python.exe', prefixArgs: ['-X', 'utf8'] },
+);
+assert.throws(() => parsePythonCommand('"C:\\caminho\\quebrado'));
 const env = buildPythonEnv({ PATH: 'x', PYTHONUTF8: '0' });
 assert.equal(env.PYTHONUTF8, '1');
 assert.equal(env.PYTHONIOENCODING, 'utf-8');
@@ -40,15 +47,16 @@ assert.throws(() => cfg(join(dir, 'nao-e-python.exe')));
 
 // Python real 3.x executável (ANBU_PYTHON > python3 > python) — senão SKIP honesto
 let realPython = null;
+let realPythonSource = '';
 for (const candidate of [process.env.ANBU_PYTHON, 'python3', 'python'].filter(Boolean)) {
-  try { realPython = cfg(candidate); break; } catch { /* tenta próximo */ }
+  try { realPython = cfg(candidate); realPythonSource = candidate; break; } catch { /* tenta próximo */ }
 }
 if (!realPython) {
   rmSync(dir, { recursive: true, force: true });
   console.log('test_run_python: ok (SKIP — nenhum Python 3 real disponível)');
   process.exit(0);
 }
-process.env.ANBU_PYTHON = realPython;
+process.env.ANBU_PYTHON = realPythonSource;
 
 const probe = join(dir, 'probe.py');
 writeFileSync(probe, [

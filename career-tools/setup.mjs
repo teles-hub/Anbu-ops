@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Anbu-ops setup — sensitive contact fields are read without terminal echo.
-import { existsSync, mkdirSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -147,14 +147,33 @@ function writeJsonAtomically(path, value, { privateFile = false } = {}) {
     throw error;
   }
 }
-function writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies) {
+export function mergeConfig(existing, next) {
+  const oldRoot = existing && typeof existing === 'object' && !Array.isArray(existing) ? existing : {};
+  const nextRoot = next && typeof next === 'object' && !Array.isArray(next) ? next : {};
+  const oldTrajeto = oldRoot.trajeto && typeof oldRoot.trajeto === 'object' && !Array.isArray(oldRoot.trajeto) ? oldRoot.trajeto : {};
+  const nextTrajeto = nextRoot.trajeto && typeof nextRoot.trajeto === 'object' && !Array.isArray(nextRoot.trajeto) ? nextRoot.trajeto : {};
+  return {
+    ...oldRoot,
+    ...nextRoot,
+    trajeto: { ...oldTrajeto, ...nextTrajeto },
+  };
+}
+
+function writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies, { reset = false } = {}) {
   const config = { cidade: city, uf: state.toUpperCase().slice(0, 2), cargo_alvo: targetRole,
     tecnologias: technologies, trajeto: commute, pdf_engine: pdfEngine };
   if (python) config.python = python;
-  writeJsonAtomically(CONFIG_PATH, config, { privateFile: true });
-  process.stdout.write('config.local.json gravado.\n');
+
+  let finalConfig = config;
+  if (!reset && existsSync(CONFIG_PATH)) {
+    const existing = JSON.parse(readFileSync(CONFIG_PATH, 'utf8'));
+    finalConfig = mergeConfig(existing, config);
+  }
+  writeJsonAtomically(CONFIG_PATH, finalConfig, { privateFile: true });
+  process.stdout.write(reset ? 'config.local.json substituído (reset).\n' : 'config.local.json gravado e mesclado.\n');
 }
 async function main() {
+  const resetConfig = process.argv.includes('--reset-config') || process.argv.includes('--reset');
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     process.stdout.write('=== Anbu-ops — setup ===\n');
@@ -191,10 +210,20 @@ async function main() {
       technologies.push({ nome: name, nivel: level });
     }
     if (existsSync(CONFIG_PATH)) {
-      const overwrite = (await ask(rl, 'config.local.json já existe. Substituir? (s/N)')).toLowerCase();
-      if (!['s', 'sim'].includes(overwrite)) process.stdout.write('Configuração existente preservada.\n');
-      else writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies);
-    } else writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies);
+      if (resetConfig) {
+        process.stdout.write('Flag de reset ativa: config.local.json será substituído; chaves extras não serão preservadas.\n');
+        writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies, { reset: true });
+      } else {
+        const update = (await ask(rl, 'config.local.json já existe. Atualizar e mesclar preservando chaves extras? (s/N)')).toLowerCase();
+        if (!['s', 'sim'].includes(update)) {
+          process.stdout.write('Configuração existente preservada.\n');
+        } else {
+          writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies, { reset: false });
+        }
+      }
+    } else {
+      writeConfig(python, pdfEngine, city, state, targetRole, commute, technologies, { reset: resetConfig });
+    }
     process.stdout.write('\n[5/5] Contato local\n');
     const contact = await askContact(rl);
     if (contact) {

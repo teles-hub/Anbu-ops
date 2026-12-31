@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { renderTemplate, resolveContact } from './render-cv-local.mjs';
+import { parsePythonCommand } from './run-python.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
@@ -854,12 +855,36 @@ function findBrowser(explicit) {
 }
 
 function findPypdfPython() {
-  const candidates = [process.env.ANBU_PYTHON, 'python', 'python3'].filter(Boolean);
-  for (const exe of candidates) {
-    const probe = spawnSync(exe, ['-c', 'import pypdf,sys;sys.stdout.write(getattr(pypdf,"__version__","?"))'], {
+  const candidates = [];
+  const addCandidate = (raw) => {
+    if (!raw || !String(raw).trim()) return;
+    try {
+      const parsed = parsePythonCommand(raw);
+      const key = `${parsed.command}\u0000${parsed.prefixArgs.join('\u0000')}`;
+      if (!candidates.some((candidate) => candidate.key === key)) {
+        candidates.push({ ...parsed, key });
+      }
+    } catch { /* comando configurado inválido não derruba o PDF */ }
+  };
+
+  addCandidate(process.env.ANBU_PYTHON);
+  try {
+    const configPath = join(REPO_ROOT, 'config.local.json');
+    if (existsSync(configPath)) {
+      const config = JSON.parse(readFileSync(configPath, 'utf8'));
+      addCandidate(config && config.python);
+    }
+  } catch { /* config ausente/inválido segue para PATH */ }
+  addCandidate('python');
+  addCandidate('python3');
+
+  for (const candidate of candidates) {
+    const probe = spawnSync(candidate.command, [...candidate.prefixArgs, '-c', 'import pypdf,sys;sys.stdout.write(getattr(pypdf,"__version__","?"))'], {
       encoding: 'utf8', timeout: 5000, windowsHide: true,
     });
-    if (probe.status === 0 && probe.stdout && probe.stdout.trim()) return exe;
+    if (probe.status === 0 && probe.stdout && probe.stdout.trim()) {
+      return { command: candidate.command, prefixArgs: candidate.prefixArgs };
+    }
   }
   return null;
 }
@@ -1138,7 +1163,7 @@ function runPipeline(opts) {
         pythonExe = opts.verifyPython ? findPypdfPython() : null;
       }
       if (pythonExe) {
-        const verify = spawnSync(pythonExe, ['-c', PDF_VERIFY_SCRIPT, pdfTemp, basename(htmlOutAbs)], {
+        const verify = spawnSync(pythonExe.command, [...pythonExe.prefixArgs, '-c', PDF_VERIFY_SCRIPT, pdfTemp, basename(htmlOutAbs)], {
           encoding: 'utf8', windowsHide: true, timeout: 20000,
         });
         let parsed = null;
