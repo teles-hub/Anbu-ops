@@ -65,7 +65,7 @@ try {
   assert.equal(g3.status, 0, g3.stdout + g3.stderr);
 
   // 3b. detect.py --cv: sem exigência de 1ª pessoa e sem falso positivo de tríade técnica
-  const cvText = 'Curso de 440 horas em Java, Python e SQL. Projeto com Node.js 22 e Fabric 1.21.1 em Windows e Ubuntu. '
+  const cvText = 'Curso de 440 horas em Java, Python e SQL. Projeto com Node.js 22 e ExemploMod 2.4.1 em Windows e Ubuntu. '
     + 'Análise de dados com Pandas, NumPy e Matplotlib. Documentação ABNT para a disciplina Usabilidade, Interface e UX no Senac. '
     + 'Repositório em github.com/teles-hub com integração contínua e validação factual. Inglês intermediário.';
   const cvDetectFile = join(tmp, 'cv-detect.txt');
