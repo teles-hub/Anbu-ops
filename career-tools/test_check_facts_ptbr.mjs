@@ -70,7 +70,7 @@ assert.equal(r.json.verdict, 'pass');
 assert.ok(r.json.warnings.length >= 1);
 
 // 6. Ruído: versões, datas, CEP, telefone → sem falso positivo
-const noise = 'Java 21, Cobblemon 1.8.4, MySQL 8, Fabric 1.21.1, CEP 048xx, dez/2028, +55 11 00000-0000, v1.21.1.';
+const noise = 'Java 21, ExemploMod 2.4.1, MySQL 8, Engine 3.2.1, CEP 000xx, jun/2031, +55 00 00000-0000, v2.4.1.';
 r = run('noise.md', noise, { source: noise });
 assert.equal(r.status, 0, r.stderr + r.stdout);
 assert.equal(r.json.checked, 0, JSON.stringify(r.json));
@@ -121,7 +121,7 @@ assert.equal(r.status, 1, r.stdout + r.stderr);
 
 // 6e. HTML com métrica/carga válida + e-mail/URL/telefone vizinhos: checked >= 1 e pass
 const htmlMix = '<p>Contato: <a href="mailto:contato@example.com">contato@example.com</a>; '
-  + 'site <a href="https://example.com/x">https://example.com/x</a>; tel +55 11 00000-0000. '
+  + 'site <a href="https://example.com/x">https://example.com/x</a>; tel +55 00 00000-0000. '
   + 'Curso de 440h em 5 módulos, ganho de 1,5x com 1.000 usuários.</p>';
 r = run('html-valido.html', htmlMix, { source: 'Curso de 440h em 5 módulos, ganho de 1,5x com 1.000 usuários.' });
 assert.equal(r.status, 0, r.stderr + r.stdout);

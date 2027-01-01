@@ -1,5 +1,5 @@
 {
   "_comment": "EXEMPLO 100% FICTÍCIO — o arquivo real fica em career-data/contato.local.json (gitignored) e é gravado apenas pelo setup.mjs",
-  "telefone": "+55 11 00000-0000",
+  "telefone": "+55 00 00000-0000",
   "email": "alex.exemplo@exemplo.invalid"
 }

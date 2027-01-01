@@ -6,7 +6,7 @@ import { readHidden, mergeConfig } from './setup.mjs';
 const merged = mergeConfig(
   {
     cidade: 'Cidade Antiga',
-    formatura: '2028-12',
+    formatura: '2031-12',
     'inglês': 'intermediário',
     senioridades: ['estagio'],
     prioridades_areas: [{ nivel: 1, areas: ['backend'] }],
@@ -28,7 +28,7 @@ const merged = mergeConfig(
 
 assert.equal(merged.cidade, 'Cidade Nova');
 assert.equal(merged.cargo_alvo, 'Pessoa Desenvolvedora');
-assert.equal(merged.formatura, '2028-12');
+assert.equal(merged.formatura, '2031-12');
 assert.equal(merged['inglês'], 'intermediário');
 assert.deepEqual(merged.senioridades, ['estagio']);
 assert.deepEqual(merged.prioridades_areas, [{ nivel: 1, areas: ['backend'] }]);
