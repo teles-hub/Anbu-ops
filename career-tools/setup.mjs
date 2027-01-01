@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Onboarding local: coleta contato sem eco em TTY e grava config/contato fora do Git.
+// Entrada: perguntas interativas no terminal (readHidden/mergeConfig).
+// Saída: config.local.json e career-data/contato.local.json (ignorados pelo Git).
 // Anbu-ops setup — sensitive contact fields are read without terminal echo.
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync, unlinkSync } from 'node:fs';
 import { createInterface } from 'node:readline/promises';
@@ -47,6 +50,7 @@ function parseLimited(value) {
 }
 function parseList(value) { return value.split(/[,;]+/).map((item) => item.trim()).filter(Boolean); }
 
+// Entrada oculta só em TTY; sem TTY retorna null e não coleta contato.
 export async function readHidden(question) {
   const input = process.stdin;
   if (!input.isTTY || typeof input.setRawMode !== 'function') {
@@ -103,6 +107,7 @@ export async function readHidden(question) {
     }
   });
 }
+// Validação mínima de telefone e e-mail antes de gravar contato fora do Git.
 function validateContact(phone, email) {
   const phoneDigits = phone.replace(/\D/g, '');
   const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -194,6 +199,7 @@ function mergeTrajeto(oldTrajeto, nextTrajeto) {
   return merged;
 }
 
+// Mescla a configuração existente com os novos valores coletados.
 export function mergeConfig(existing, next) {
   const oldRoot = isPlainObject(existing) ? existing : {};
   const nextRoot = isPlainObject(next) ? next : {};

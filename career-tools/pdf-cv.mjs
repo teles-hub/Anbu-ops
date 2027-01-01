@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Compila currículo JSON em HTML local + PDF A4 zero-npm via Chromium.
+// Entrada: cv.json + flags (--template, --layout, --verify-python, --strict, --json...).
+// Saída: HTML/PDF em output/ + status JSON; gates de fatos/privacidade/offline.
 // Compila currículo JSON em HTML local offline e PDF via Chromium headless, sem dependências npm.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
@@ -16,6 +19,7 @@ const SECTIONS_DIR = join(TEMPLATES_DIR, 'ats', 'sections');
 const DEFAULT_CONTACT = join(REPO_ROOT, 'career-data', 'contato.local.json');
 const COMPACT_TEMPLATE_NAME = 'ats-1p';
 const DEFAULT_TEMPLATE = COMPACT_TEMPLATE_NAME;
+// Layout adaptativo tenta do mais espaçoso ao mais compacto (piso 8,5pt).
 const LAYOUT_ORDER = ['espacoso', 'padrao', 'compacto', 'limite'];
 const LAYOUT_PROFILES = {
   espacoso: { bodyFontPt: 10.0, lineHeight: 1.42, marginVmm: 14, marginHmm: 15, nameFontPt: 19, sectionGapPt: 13, itemGapPt: 4.5 },
@@ -27,6 +31,7 @@ const PT_PER_MM = 72 / 25.4;
 const A4_WIDTH_MM = 210;
 const A4_HEIGHT_MM = 297;
 const LAYOUT_TARGET_RATIO = 0.92;
+// Templates permitidos; o padrão compacto é ats-1p.
 const ALLOWED_TEMPLATES = new Set([
   'cv-template.html',
   'cv-template.compact.html',
@@ -52,6 +57,7 @@ const SECTION_LABELS = {
 };
 const USAGE = 'Uso: node career-tools/pdf-cv.mjs <cv.json> [-o <cv.pdf> | --out-dir <dir> --company <empresa> --role <vaga> [--version <N>]] [--html-out <cv.html>] [--source <cv.md>] [--facts <cv-facts.json>] [--template <nome>] [--layout auto|espacoso|padrao|compacto|limite] [--max-pages <N>] [--browser <caminho>] [--html-only] [--force] [--strict] [--verify-python] [--json]';
 const BROWSER_TIMEOUT_MS = 30000;
+// Script pypdf que confere páginas, MediaBox A4 e vazamento de caminho no PDF.
 const PDF_VERIFY_SCRIPT = [
   'import json, os, sys',
   'import pypdf',

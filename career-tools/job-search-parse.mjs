@@ -1,3 +1,6 @@
+// [CT/GX] Parsing, sanitização, gate de privacidade e normalização de vagas.
+// Entrada: JSON/JSONL/RSS/Atom/HTML públicos.
+// Saída: objetos de vaga normalizados + posting-guard aplicado.
 // job-search-parse.mjs ? parsing, sanitization, privacy gate and normalization
 // for public job postings. Pure functions, zero dependencies, offline.
 import { createHash } from 'node:crypto';
@@ -63,6 +66,7 @@ export function isValidCnpj(value) {
   return calc(12, w1) === Number(d[12]) && calc(13, w2) === Number(d[13]);
 }
 
+// Padrões de PII (e-mail, CPF/CNPJ, telefone) usados no gate de privacidade.
 const EMAIL_RE = /[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/i;
 const CPF_FORMATTED_RE = /\b\d{3}\.\d{3}\.\d{3}-\d{2}\b/;
 const CNPJ_FORMATTED_RE = /\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/;
@@ -80,6 +84,7 @@ function looksLikePhoneDigits(d) {
 }
 
 /** Returns PII kind names only; never echoes the matched value. */
+// Devolve só os tipos de PII encontrados, nunca os valores.
 export function findPiiKinds(input) {
   let text = String(input ?? '');
   const decodedCandidates = [text];
@@ -190,6 +195,7 @@ function stripComments(html) {
 }
 
 /** Removes script/style/noscript/template/svg blocks, comments and all tags; decodes entities; sanitizes. */
+// Remove blocos não visíveis e comentários antes de extrair texto.
 export function sanitizeHtmlToText(html, maxLen) {
   let s = String(html ?? '');
   for (const tag of ['script', 'style', 'noscript', 'template', 'svg']) s = stripTagBlocks(s, tag);

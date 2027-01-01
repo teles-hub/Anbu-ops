@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do setup (merge de config e entrada oculta sem TTY).
+// Entrada: node career-tools/test_setup.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Non-TTY environments must never fall back to visible input for private contact fields.
 import assert from 'node:assert/strict';
 import { readHidden, mergeConfig } from './setup.mjs';
@@ -6,7 +9,7 @@ import { readHidden, mergeConfig } from './setup.mjs';
 const merged = mergeConfig(
   {
     cidade: 'Cidade Antiga',
-    formatura: '2028-12',
+    formatura: '2031-12',
     'inglês': 'intermediário',
     senioridades: ['estagio'],
     prioridades_areas: [{ nivel: 1, areas: ['backend'] }],
@@ -28,7 +31,7 @@ const merged = mergeConfig(
 
 assert.equal(merged.cidade, 'Cidade Nova');
 assert.equal(merged.cargo_alvo, 'Pessoa Desenvolvedora');
-assert.equal(merged.formatura, '2028-12');
+assert.equal(merged.formatura, '2031-12');
 assert.equal(merged['inglês'], 'intermediário');
 assert.deepEqual(merged.senioridades, ['estagio']);
 assert.deepEqual(merged.prioridades_areas, [{ nivel: 1, areas: ['backend'] }]);

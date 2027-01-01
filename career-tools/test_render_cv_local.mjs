@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do render-cv-local (contato sintético e saída privada).
+// Entrada: node career-tools/test_render_cv_local.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Regression tests for local rendering; synthetic contacts exist only in a temp directory.
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

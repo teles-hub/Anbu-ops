@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do commute-class parametrizado (config sintética).
+// Entrada: node career-tools/test_commute_class.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Auto-checagem do commute-class.mjs PARAMETRIZADO (tabela vem do config; zero
 // dados reais — prefixos/bairros 100% fictícios).
 import assert from 'node:assert/strict';

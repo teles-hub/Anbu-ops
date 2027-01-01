@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Política determinística de níveis de autonomia (allow, ask, deny).
+// Entrada: nível 1–3 + ação + contexto (caminho, comando, aprovação).
+// Saída: decisão allow|ask|deny via decide()/assertAllowed(); sem efeitos colaterais.
 // autonomy-policy.mjs — política determinística de níveis de autonomia do Anbu-ops.
 // Sem dependências externas. Este módulo não executa ações; ele apenas responde
 // allow | ask | deny para que runners, sync e testes compartilhem a mesma regra.
@@ -12,6 +15,7 @@ const REPO_PREFIXES = REPO_SEGMENTS[0]?.endsWith(':')
   ? [REPO_SEGMENTS, REPO_SEGMENTS.slice(1)]
   : [REPO_SEGMENTS];
 
+// Níveis de autonomia: 1 assistido, 2 supervisionado, 3 autônomo restrito.
 export const AUTONOMY_LEVELS = Object.freeze({
   1: Object.freeze({ id: 'assistido', label: 'Assistido' }),
   2: Object.freeze({ id: 'supervisionado', label: 'Supervisionado' }),
@@ -52,6 +56,7 @@ const SAFE_CHECK_ACTIONS = new Set([
   'guard.run',
 ]);
 
+// Padrões de comando considerados arriscados pela política.
 const COMMAND_RISKS = Object.freeze([
   { id: 'shell-chain', reason: 'encadeamento, pipe ou redirecionamento de shell', re: /(?:&&|\|\||;|\||`|\$\(|\r?\n|[<>])/ },
   { id: 'encoded-powershell', reason: 'PowerShell codificado', re: /(?:^|\s)-(?:enc|encodedcommand)\b/i },
@@ -136,6 +141,7 @@ function pathAllowed(context) {
 }
 
 // decide(level, action, context) -> { decision: 'allow'|'ask'|'deny', reason }
+// Decisão central: cruza nível, ação, caminho e aprovação humana.
 export function decide(level, action, context = {}) {
   const lvl = Number(level);
   if (!AUTONOMY_LEVELS[lvl]) {

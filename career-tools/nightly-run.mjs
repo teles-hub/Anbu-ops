@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Runner noturno local restrito ao Nível 3 (allowlist, lock, timeouts, logs).
+// Entrada: --dry-run/--run/--print-schedule e opções de tarefas.
+// Saída: logs/resumos em career-data/runtime/ + JSON enxuto; nunca publica nem agenda.
 // nightly-run.mjs — rotina noturna local, determinística e restrita ao Nível 3.
 // Sem dependências externas. Este runner não candidata, publica, envia mensagens,
 // altera config/contato/output nem registra tarefa no Agendador do Windows.
@@ -26,8 +29,10 @@ import { decide, NIGHTLY_ALLOWED_TASKS } from './autonomy-policy.mjs';
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const RUNTIME_REL = join('career-data', 'runtime');
+// Nome do lock atômico que impede execuções simultâneas.
 const LOCK_NAME = 'nightly.lock';
 
+// Timeouts padrão: 2 min por tarefa e 15 min no total.
 const DEFAULT_TASK_TIMEOUT_MS = 120_000;
 const DEFAULT_GLOBAL_TIMEOUT_MS = 900_000;
 const TASK_TIMEOUTS = Object.freeze({
@@ -37,6 +42,7 @@ const TASK_TIMEOUTS = Object.freeze({
   'public-research-triage': 30_000,
 });
 
+// Agendamento apenas impresso/simulado; nunca registra no Agendador do Windows.
 export const DEFAULT_SCHEDULE = Object.freeze({
   enabled: false,
   frequency: 'daily',
@@ -61,6 +67,7 @@ function displayRelativePath(target, root) {
   return rel.replaceAll('\\', '/');
 }
 
+// Redige caminhos e valores sensíveis antes de gravar logs/resumos.
 export function redactForLog(value, repoRoot = REPO_ROOT, runtimeDir = '') {
   let text = value instanceof Error ? value.message : String(value ?? '');
   if (runtimeDir) {

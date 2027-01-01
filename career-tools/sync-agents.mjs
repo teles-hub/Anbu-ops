@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Gera/sincroniza pontes curtas de agentes a partir de AGENTS.md, sem symlinks.
+// Entrada: --check, --agent <id> ou sem flags para gerar.
+// Saída: pontes por agente + opencode.json; exit 1 em --check se faltar/diferir.
 // sync-agents.mjs — gera/sincroniza as pontes de configuração para os agentes suportados.
 // Uso: node career-tools/sync-agents.mjs [--check] [--agent <id>]
 //   --check  apenas verifica se as pontes estão presentes/sincronizadas (exit 1 se faltar algo)
@@ -37,6 +40,7 @@ const MDC_TEXT = [
 ].join('\n');
 
 // Mapa extensível de agentes: { id, file (ponte a gerar), skills (copiar skills/ para cá) }
+// Agentes suportados e a ponte de cada um (arquivo curto, sem symlink).
 export const AGENTS = [
   { id: 'opencode', file: 'opencode.json', json: true },
   { id: 'claude-code', file: null, skills: join('.claude', 'skills') },
@@ -82,6 +86,7 @@ function sameContent(abs, expected) {
   return existsSync(abs) && readFileSync(abs, 'utf8') === expected;
 }
 
+// Gera todas as pontes ou apenas verifica (--check), sem tocar em AGENTS.md.
 export function syncAll(root = REPO_ROOT, { check = false, only = null } = {}) {
   const written = [];
   const problems = [];
@@ -124,6 +129,7 @@ export function syncAll(root = REPO_ROOT, { check = false, only = null } = {}) {
   return { written, problems };
 }
 
+// CLI: --check e --agent <id>; --check retorna exit 1 se alguma ponte faltar/diferir.
 function main() {
   const args = process.argv.slice(2);
   const check = args.includes('--check');

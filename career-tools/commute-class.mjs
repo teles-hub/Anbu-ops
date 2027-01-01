@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Classifica trajeto (verde/amarelo/vermelho/indefinido) via config local.
+// Entrada: modalidade, dias, CEP/bairro e texto da vaga (--in).
+// Saída: veredito + alertas (--json); exit 2 se faltar config/tabela.
 // Classificador de trajeto 100% PARAMETRIZADO: Verde / Amarelo / Vermelho / Indefinido.
 // Nenhuma cidade, prefixo de CEP ou dado pessoal embutido: a tabela vem de config.local.json
 // (chave "trajeto"), criada pelo setup.mjs ou fornecida via --config.
@@ -20,6 +23,7 @@ function fail(msg) {
   process.exit(2);
 }
 
+// Carrega a tabela de trajeto do config local; erro claro se ausente.
 export function loadTrajeto(configPath = DEFAULT_CONFIG) {
   if (!existsSync(configPath)) {
     throw new Error(`config não encontrado: ${configPath}. Rode "node career-tools/setup.mjs" primeiro.`);
@@ -94,6 +98,7 @@ function collectJobPostingPostalCodes(root, out) {
   }
 }
 
+// Extrai CEP público do texto ou JSON-LD, sem estimar dígitos.
 export function extractPublicCep(text) {
   const source = String(text ?? '');
   const digits = (value) => String(value).replace(/\D/g, '');
@@ -208,6 +213,7 @@ export function buildScheduleAlerts(text, horarios = {}) {
   return alerts;
 }
 
+// Núcleo da classificação: modalidade + CEP/bairro + janela de horário.
 export function classify({ modalidade, dias, cep, bairro, trajeto, scheduleText = '' }) {
   const alertas = [];
   const mod = norm(modalidade);

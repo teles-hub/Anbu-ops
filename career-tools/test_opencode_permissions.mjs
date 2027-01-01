@@ -1,3 +1,6 @@
+// [CT/GX] Suíte offline de opencode-permissions (schema, merge e parse).
+// Entrada: node career-tools/test_opencode_permissions.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 import assert from 'node:assert/strict';
 import {
   ANBU_PERMISSION,

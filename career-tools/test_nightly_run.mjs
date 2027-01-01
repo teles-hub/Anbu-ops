@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do runner noturno (lock, timeouts, logs e allowlist).
+// Entrada: node career-tools/test_nightly_run.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Testes do runner noturno: tudo em diretório temporário, sem career-data real,
 // output, Agendador do Windows ou rede.
 

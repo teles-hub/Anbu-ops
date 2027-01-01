@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline das skills li-human (humanize->check-facts, fixtures em %TEMP%).
+// Entrada: node career-tools/test_li_skills.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Auto-checagem das skills/ + AGENTS.md + guarda funcional + encadeado
 // humanize→check-facts (tudo com fixtures fictícias em %TEMP%).
 import assert from 'node:assert/strict';
@@ -62,7 +65,7 @@ try {
   assert.equal(g3.status, 0, g3.stdout + g3.stderr);
 
   // 3b. detect.py --cv: sem exigência de 1ª pessoa e sem falso positivo de tríade técnica
-  const cvText = 'Curso de 440 horas em Java, Python e SQL. Projeto com Node.js 22 e Fabric 1.21.1 em Windows e Ubuntu. '
+  const cvText = 'Curso de 440 horas em Java, Python e SQL. Projeto com Node.js 22 e ExemploMod 2.4.1 em Windows e Ubuntu. '
     + 'Análise de dados com Pandas, NumPy e Matplotlib. Documentação ABNT para a disciplina Usabilidade, Interface e UX no Senac. '
     + 'Repositório em github.com/teles-hub com integração contínua e validação factual. Inglês intermediário.';
   const cvDetectFile = join(tmp, 'cv-detect.txt');
@@ -121,6 +124,44 @@ try {
   assert.equal(neutroCv.verdict, 'PASS');
   console.log('detect --cv (neutro): VOICE=' + neutroCv.checks.VOICE.score + ' nota=' + neutroCv.human_score + ' ' + neutroCv.verdict);
 
+  // 3b-6. hashtag-wall (slop.json structures) em execução real:
+  // 7 hashtags não formam muro; 8 formam; caso realista com acentos e vírgulas conta.
+  const wallStructures = (text, name) => {
+    const p = join(tmp, name);
+    writeFileSync(p, text, 'utf8');
+    const out = JSON.parse(runPy([join(root, 'skills', 'li-human', 'humanize.py'), p, '--json']).stdout);
+    return (out.report.structures || []).filter((s) => s.name === 'Muro de hashtags');
+  };
+  const tags7 = ['#Fila', '#Suporte', '#Atendimento', '#Estágio', '#Júnior', '#TI', '#Vagas'];
+  const tags8 = [...tags7, '#Carreira'];
+  const tagsReal = ['#Programação', '#Java', '#Estágio', '#Júnior', '#Suporte', '#Vagas', '#Carreira', '#DevBR'];
+  const wallBase = 'Post do time sobre o app interno de atendimento da fila. ';
+  assert.equal(wallStructures(wallBase + tags7.join(' '), 'wall7.txt').length, 0, '7 hashtags não formam muro');
+  assert.equal(wallStructures(wallBase + tags8.join(' '), 'wall8.txt').length, 1, '8 hashtags formam muro');
+  assert.equal(wallStructures(wallBase + tagsReal.join(', '), 'wall-real.txt').length, 1, 'muro com vírgulas e acentos deve contar');
+  // detect.py aplica a mesma regra: 8 hashtags somam exatamente 1 tell estrutural.
+  const tellsOf = (text, name) => {
+    const p = join(tmp, name);
+    writeFileSync(p, text, 'utf8');
+    const det = JSON.parse(runPy([join(root, 'skills', 'li-human', 'detect.py'), p, '--json']).stdout);
+    const m = /(\d+) tell\(s\) estrutural/.exec(det.checks.VOICE.detail);
+    assert.ok(m, 'VOICE deve reportar tells estruturais: ' + det.checks.VOICE.detail);
+    return Number(m[1]);
+  };
+  const tellBase = neutro + ' ';
+  const t7 = tellsOf(tellBase + tags7.join(' '), 'tell7.txt');
+  const t8 = tellsOf(tellBase + tags8.join(' '), 'tell8.txt');
+  assert.equal(t8, t7 + 1, '8 hashtags adicionam exatamente 1 tell (hashtag-wall)');
+
+  // 3b-7. detect.py em modo before/after (2 arquivos): lista JSON, vereditos e delta.
+  const pair = runPy([join(root, 'skills', 'li-human', 'detect.py'), neutroFile, implicitoFile, '--json']);
+  assert.equal(pair.status, 0, pair.stdout + pair.stderr);
+  const pairJson = JSON.parse(pair.stdout);
+  assert.ok(Array.isArray(pairJson) && pairJson.length === 2, 'modo 2 arquivos devolve lista de 2 payloads');
+  assert.equal(pairJson[0].verdict, 'REVIEW');
+  assert.equal(pairJson[1].verdict, 'PASS');
+  assert.ok(pairJson[1].human_score > pairJson[0].human_score, 'after deve superar before');
+
   // 3c. humanize.py grava LF mesmo no Windows
   const hIn = join(tmp, 'lf-in.txt');
   const hOut = join(tmp, 'lf-out.txt');
@@ -128,6 +169,18 @@ try {
   const hLf = runPy([join(root, 'skills', 'li-human', 'humanize.py'), hIn, '-o', hOut]);
   assert.equal(hLf.status, 0, hLf.stdout + hLf.stderr);
   assert.ok(!readFileSync(hOut).includes(0x0d), 'humanize deve gravar LF no Windows');
+
+  // 3c-2. humanize.py preserva URLs http/https mesmo reescrevendo o texto ao redor.
+  const urlIn = join(tmp, 'url-in.txt');
+  const urlOut = join(tmp, 'url-out.txt');
+  const urlHttps = 'https://exemplo.com.br/vagas/123?origem=linkedin&utm_source=post';
+  const urlHttp = 'http://git-espelho.local/repo.git';
+  writeFileSync(urlIn, 'Documentação robusta e escalável em ' + urlHttps + ' com espelho em ' + urlHttp + '.\n', 'utf8');
+  const hUrl = runPy([join(root, 'skills', 'li-human', 'humanize.py'), urlIn, '-o', urlOut]);
+  assert.equal(hUrl.status, 0, hUrl.stdout + hUrl.stderr);
+  const urlTxt = readFileSync(urlOut, 'utf8');
+  assert.ok(urlTxt.includes(urlHttps), 'URL https deve sair intacta');
+  assert.ok(urlTxt.includes(urlHttp), 'URL http deve sair intacta');
 
   // 4. Encadeado humanize → check-facts (números intactos após humanização)
   const fonte = 'Curso de 440 horas em 5 módulos para 1.000 usuários.';

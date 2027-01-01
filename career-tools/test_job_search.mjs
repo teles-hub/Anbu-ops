@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do job-search (feeds locais, privacidade e limites; sem rede real).
+// Entrada: node career-tools/test_job_search.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Offline test suite for job-search (Fase 3A). Synthetic PII is generated at
 // runtime; fixtures live only in a temporary directory. No real network.
 import assert from 'node:assert/strict';

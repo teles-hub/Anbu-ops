@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] CLI de busca local-first de vagas públicas.
+// Entrada: manifesto/--input, flags e rede opt-in (--allow-network).
+// Saída: vagas aprovadas/flagged, histórico e saída JSON opcional.
 // job-search.mjs ? offline-first public job search CLI.
 // Local feeds (JSON, JSONL, RSS 2.0, Atom 1.0, saved HTML) work with zero
 // network. Remote feeds require --allow-network and go through job-search-net.
@@ -63,6 +66,7 @@ const NETWORK_TYPES = new Set(['html', 'rss', 'atom', 'json-feed', 'json-api']);
 const PROTECTED_NAMES = new Set(['claude.md', 'conventions.md', 'opencode.json', 'gemini.md', '.clinerules']);
 const FORBIDDEN_OUT_NAMES = new Set(['contato.local.json', 'config.local.json']);
 
+// Flags de CLI: valores, booleanos e rede opt-in (--allow-network).
 export function parseArgs(argv) {
   const args = {
     input: undefined, sources: undefined, query: undefined, city: undefined, state: undefined,
@@ -250,6 +254,7 @@ function resolveRealWithMissing(inputPath) {
   return join(realpathSync(existing), ...missing);
 }
 
+// Saída só em caminho ignorado e fora de arquivos protegidos/privados.
 export function validateOutPath(outArg, { repoRoot = REPO_ROOT, cwd = process.cwd(), tempRoot = tmpdir() } = {}) {
   const target = resolveRealWithMissing(resolve(cwd, outArg));
   const baseLower = target.replace(/\\/g, '/').split('/').pop().toLowerCase();
@@ -377,6 +382,7 @@ function validateRunOptions(options) {
   return { modality, limit, maxRequests };
 }
 
+// Fluxo principal: lê fontes locais/rede opt-in, filtra e devolve o resultado.
 export async function runJobSearch(options = {}) {
   const repoRoot = resolve(options.repoRoot ?? REPO_ROOT);
   const cwd = options.cwd ?? process.cwd();
