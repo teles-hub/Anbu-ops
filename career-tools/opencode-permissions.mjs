@@ -1,9 +1,13 @@
 #!/usr/bin/env node
+// [CT/GX] Gera/mescla o objeto permission conservador do OpenCode no projeto.
+// Entrada: config existente do projeto (opcional).
+// Saída: JSON de opencode.json do projeto; nunca altera o config global.
 // opencode-permissions.mjs — schema conservador de permissões do OpenCode para o Anbu-ops.
 // O OpenCode não expõe neste repositório um contrato executável de níveis de autonomia;
 // a política determinística fica em autonomy-policy.mjs. Este módulo apenas gera/sincroniza
 // chaves de permissão compatíveis com o schema público e com o formato observado no config real.
 
+// Schema conservador: '*' ask; contato/config/segredos deny; task deny.
 export const ANBU_PERMISSION = Object.freeze({
   '*': 'ask',
   read: Object.freeze({
@@ -44,6 +48,7 @@ function clone(value) {
   return JSON.parse(JSON.stringify(value));
 }
 
+// Merge profundo só em objetos; arrays são substituídos.
 function mergeDeep(target, source) {
   if (!isPlainObject(target)) target = {};
   if (!isPlainObject(source)) return target;
@@ -70,6 +75,7 @@ export function mergeOpencodeConfig(existing = {}) {
   return cfg;
 }
 
+// JSON inválido falha com erro claro (código OPENCODE_CONFIG_INVALID).
 export function parseOpencodeConfig(text, file = 'opencode.json') {
   try {
     const parsed = JSON.parse(text);

@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do run-python (resolução de Python real e UTF-8 forçado).
+// Entrada: node career-tools/test_run_python.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Auto-checagem do run-python.mjs (Python real via ANBU_PYTHON/config; UTF-8 forçado).
 // Se nenhum Python real estiver disponível, faz SKIP honesto (exit 0).
 import assert from 'node:assert/strict';

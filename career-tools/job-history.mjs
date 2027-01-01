@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Histórico local de vagas em JSONL (metadados sem PII).
+// Entrada: comandos de registro/consulta/expiração e flags de CLI.
+// Saída: estado em career-data/vagas-historico.local.jsonl + JSON/CLI.
 // job-history.mjs — histórico local de vagas em JSONL (metadados, sem PII).
 // Zero dependências npm. Arquivo sugerido: career-data/vagas-historico.local.jsonl.
 import {
@@ -19,7 +22,9 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = resolve(HERE, '..');
 export const DEFAULT_HISTORY_REL = 'career-data/vagas-historico.local.jsonl';
 export const DEFAULT_HISTORY_PATH = join(REPO_ROOT, DEFAULT_HISTORY_REL);
+// Status possíveis; inscrita nunca expira.
 export const STATUSES = ['vista', 'descartada', 'inscrita'];
+// TTL padrão de 60 dias para vista/descartada.
 export const DEFAULT_TTL_DAYS = 60;
 export const MAX_TTL_DAYS = 3650;
 export const MAX_HISTORY_BYTES = 8 * 1024 * 1024;
@@ -116,6 +121,7 @@ function resolveHistoryTarget(candidate) {
   return join(realExisting, ...missing);
 }
 
+// Recusa caminhos rastreados, privados, não ignorados ou fora do repo.
 export function validateHistoryPath(filePath, { repoRoot = REPO_ROOT, cwd = process.cwd(), tempRoot = tmpdir() } = {}) {
   if (typeof filePath !== 'string' || filePath.trim() === '') {
     throw new HistoryError('caminho do histórico não pode ser vazio', 'HISTORY_USAGE');
@@ -577,6 +583,7 @@ const VALUE_FLAGS = new Map([
 const BOOL_FLAGS = new Map([['--json', 'json'], ['--help', 'help'], ['-h', 'help'], ['--force-status', 'forceStatus']]);
 const COMMANDS = new Set(['check', 'record', 'list', 'stats']);
 
+// Flags de CLI para registrar, consultar e expirar entradas do histórico.
 export function parseCliArgs(argv) {
   const args = {
     command: undefined, file: undefined, ttlDays: undefined, status: undefined,

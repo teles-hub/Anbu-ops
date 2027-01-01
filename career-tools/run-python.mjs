@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Localiza Python real e executa scripts com UTF-8 forçado, sem shell.
+// Entrada: ANBU_PYTHON ou config.local.json ("python") + argumentos do script.
+// Saída: código do filho ou exit 2 fail-closed; nunca usa o python do PATH.
 // Roda Python REAL: env ANBU_PYTHON (caminho ou comando) OU config.local.json (chave "python").
 // Aceita comando composto simples como `py -3` e caminho entre aspas; nunca usa shell.
 // Nunca faz fallback para `python` do PATH: sem configuração, erro fail-closed (exit 2).
@@ -12,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
 const DEFAULT_CONFIG = process.env.ANBU_CONFIG || resolve(REPO_ROOT, 'config.local.json');
+// Stub da Microsoft Store não é Python real: rejeitado na resolução.
 const STORE_STUB_RE = /[\\/]Microsoft[\\/]WindowsApps[\\/]python.*\.exe$/i;
 
 function bad(msg) {
@@ -26,6 +30,7 @@ export function buildPythonEnv(baseEnv = process.env) {
 
 // Parser mínimo de linha de comando, sem shell: preserva caminhos com espaço e
 // argumentos como `-3`, mas não interpreta operadores, pipes ou variáveis.
+// Parser sem shell: aceita comando composto (ex.: py -3) ou caminho entre aspas.
 export function parsePythonCommand(value) {
   const raw = String(value ?? '').trim();
   if (!raw) bad('comando Python vazio.');
@@ -90,6 +95,7 @@ function verifyPythonExecutable(value, label) {
   return verifyPythonCommand(parsePythonCommand(value), label);
 }
 
+// Ordem: ANBU_PYTHON -> config.local.json ("python"); sem fallback para o PATH.
 export function resolvePython(configPath = DEFAULT_CONFIG, { ignoreEnv = false } = {}) {
   const envPy = ignoreEnv ? '' : process.env.ANBU_PYTHON;
   if (envPy && envPy.trim()) return verifyPythonExecutable(envPy.trim(), 'ANBU_PYTHON');

@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do leak-scan (PII/segredos sintéticos em repositórios temporários).
+// Entrada: node career-tools/test_leak_scan.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Scanner tests use generated synthetic values in temporary repositories only.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';

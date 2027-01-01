@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do sync-agents (pontes, skills e AGENTS.md intocado).
+// Entrada: node career-tools/test_sync_agents.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Auto-checagem do sync-agents.mjs: pontes geradas/verificadas, skills em
 // sincronia e AGENTS.md (fonte única) intocado.
 import assert from 'node:assert/strict';

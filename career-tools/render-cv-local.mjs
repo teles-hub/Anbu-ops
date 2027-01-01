@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Injeta contato local nos placeholders apenas na renderização final.
+// Entrada: template Markdown + contato local (CAREER_CONTACT_FILE ou caminho padrão).
+// Saída: arquivo privado por padrão (-o); --stdout só explícito.
 // Injects local contact placeholders. Default output is a private file, never stdout.
 import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -9,6 +12,7 @@ const REPO_ROOT = resolve(HERE, '..');
 const DEFAULT_CONTACT = resolve(REPO_ROOT, 'career-data', 'contato.local.json');
 const PLACEHOLDERS = ['{{TELEFONE}}', '{{EMAIL}}'];
 
+// Carrega e valida o contato local (CAREER_CONTACT_FILE ou caminho padrão).
 export function resolveContact(contactPath = process.env.CAREER_CONTACT_FILE || DEFAULT_CONTACT) {
   if (!existsSync(contactPath)) throw new Error('contato local ausente; execute o setup localmente.');
   let config;
@@ -33,6 +37,7 @@ export function renderTemplate(template, contact) {
     .replaceAll('{{EMAIL}}', contact.email);
 }
 
+// Flags: <entrada> -o <saida> [--force] [--stdout]; --stdout e -o são exclusivos.
 function parseArgs(args) {
   const options = { input: null, output: null, stdout: false, force: false };
   for (let i = 0; i < args.length; i += 1) {
@@ -52,6 +57,7 @@ function parseArgs(args) {
   return options;
 }
 
+// Escrita atômica com permissão restrita; sobrescrever só com --force.
 function writePrivateOutput(path, content, force) {
   const destination = resolve(path);
   try { mkdirSync(dirname(destination), { recursive: true, mode: 0o700 }); }

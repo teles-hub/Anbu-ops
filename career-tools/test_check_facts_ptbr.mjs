@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do check-facts-ptbr (números, cargas, siglas e ruído).
+// Entrada: node career-tools/test_check_facts_ptbr.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Auto-checagem do check-facts-ptbr (TDD: rode antes e depois de implementar).
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

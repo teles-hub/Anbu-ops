@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do wrapper finalize-cv (check-facts, render local, leak-scan).
+// Entrada: node career-tools/test_finalize_cv.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Testes do wrapper da Etapa 2 com contato sintético apenas em diretório temporário.
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';

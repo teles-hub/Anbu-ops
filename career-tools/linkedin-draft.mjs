@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Gera rascunho visual local (HTML) de post do LinkedIn a partir de JSON.
+// Entrada: JSON com 1–3 cards, --template opcional e -o.
+// Saída: HTML em output/ ou erro bloqueado pelo guarda de PII.
 // Gera um rascunho visual local (HTML) para post do LinkedIn a partir de um JSON.
 // Uso: node career-tools/linkedin-draft.mjs --input <rascunho.json> [-o output/linkedin-rascunho.html]
 //      [--template templates/linkedin-visual-draft.html]
@@ -23,6 +26,7 @@ const KINDS = new Map([
   ['tree', { label: 'Árvore do projeto', cls: 'card-tree' }],
   ['flow', { label: 'Fluxo real', cls: 'card-flow' }],
 ]);
+// No máximo 3 cards por rascunho.
 const MAX_CARDS = 3;
 
 // Heurística conservadora: bloqueia o rascunho para revisão; não é detector completo de PII.
@@ -100,6 +104,7 @@ export function normalizeDraft(value) {
   return { title, subtitle, cards };
 }
 
+// Guarda de PII: bloqueia a geração antes de escrever qualquer HTML.
 export function findPii(draft) {
   const fields = [['title', draft.title], ['subtitle', draft.subtitle]];
   draft.cards.forEach((card, index) => {
@@ -134,6 +139,7 @@ function renderCard(card, index) {
   return `    <article class="card ${meta.cls}">\n${head}\n${body}\n    </article>`;
 }
 
+// Monta o HTML final a partir do template e dos cards normalizados.
 export function renderDraft(input, template, generatedAt = new Date().toISOString()) {
   const draft = normalizeDraft(input);
   const hits = findPii(draft);

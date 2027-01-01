@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do setup (merge de config e entrada oculta sem TTY).
+// Entrada: node career-tools/test_setup.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Non-TTY environments must never fall back to visible input for private contact fields.
 import assert from 'node:assert/strict';
 import { readHidden, mergeConfig } from './setup.mjs';

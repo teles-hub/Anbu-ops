@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Checa números, cargas horárias, siglas e frases contra fontes do perfil.
+// Entrada: HTML/Markdown + --source e --facts (ou cv-facts.json padrão).
+// Saída: veredito/relatório (--json) + exit 0 pass, 1 violação, 2 erro.
 // Checagem de fatos pt-BR para CV/carta (complementa o verify-cv-facts do motor).
 // Uso: node career-tools/check-facts-ptbr.mjs <arquivo.html|md> [--source <cv.md>] [--facts <cv-facts.json>] [--json]
 // Exit: 0 pass (avisos ok), 1 violação (métrica/frase/sigla sem fonte), 2 erro de execução/config.
@@ -9,6 +12,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '..');
 
+// Números por extenso reconhecidos na checagem.
 const NUMBER_WORDS = {
   dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9,
   dez: 10, onze: 11, doze: 12, treze: 13, catorze: 14, quatorze: 14, quinze: 15,
@@ -80,6 +84,7 @@ function decodeEntities(s) {
   });
 }
 
+// Extrai o texto verificável do documento (HTML ou Markdown).
 export function extractText(doc, isHtml) {
   if (isHtml) {
     const blockTag = /<\/?(?:address|article|aside|blockquote|br|dd|div|dl|dt|fieldset|figcaption|figure|footer|form|h[1-6]|header|hr|li|main|nav|ol|p|pre|section|table|tbody|td|tfoot|th|thead|tr|ul)\b[^>]*>/gi;
@@ -125,6 +130,7 @@ export function extractClaims(text) {
   return [...claims];
 }
 
+// Coleta siglas do texto para exigir fonte ou equivalência.
 export function extractSiglas(text) {
   const siglas = new Set();
   for (const m of String(text).matchAll(SIGLA_RE)) siglas.add(m[0]);
@@ -228,6 +234,7 @@ export function checkFacts({ docText, isHtml, sourceText, config }) {
   };
 }
 
+// Flags: <arquivo> [--source] [--facts] [--json] [--help].
 function parseArgs(argv) {
   const args = { doc: null, source: null, facts: null, json: false, help: false };
   for (let i = 0; i < argv.length; i++) {

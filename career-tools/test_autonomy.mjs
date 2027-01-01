@@ -1,3 +1,6 @@
+// [CT/GX] Suíte offline da política de autonomia (allow/ask/deny).
+// Entrada: node career-tools/test_autonomy.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 import assert from 'node:assert/strict';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';

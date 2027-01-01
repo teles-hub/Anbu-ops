@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Fecha a Etapa 2 num CLI: check-facts -> render local -> leak-scan.
+// Entrada: currículo .md + -o e --source/--facts opcionais.
+// Saída: JSON enxuto de status/alertas, sem PII nem conteúdo renderizado.
 // Fecha a Etapa 2 num CLI: check-facts -> render local -> leak-scan.
 // Saída: JSON enxuto de status/alertas; nunca imprime o conteúdo renderizado nem PII.
 import { spawnSync } from 'node:child_process';
@@ -54,6 +57,7 @@ function emit(payload, code) {
   process.exitCode = code;
 }
 
+// Orquestra os três passos e emite JSON enxuto sem PII.
 function main() {
   let opts;
   try { opts = parseArgs(process.argv.slice(2)); }

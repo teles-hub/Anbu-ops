@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do pdf-cv (HTML/PDF, layouts, pypdf e gates).
+// Entrada: node career-tools/test_pdf_cv.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Testes da Fase 5 (pdf-cv) com dados 100% sintéticos em diretório temporário.
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';

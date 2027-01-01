@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Scanner heurístico de PII/segredos em arquivos compartilháveis e histórico.
+// Entrada: --root/--file/--history/--history-range/--strict/--json.
+// Saída: achados sem ecoar valores; exit 0 limpo, 1 achados, 2 erro.
 // Anbu-ops privacy scanner. Diagnostics never include matched values.
 // Usage: node career-tools/leak-scan.mjs [--root DIR] [--file FILE] [--strict] [--json] [--history] [--history-range <rev-range>]
 // Exit: 0 = clean (or warnings without --strict); 1 = findings; 2 = usage/runtime error.
@@ -9,6 +12,7 @@ import { basename, extname, isAbsolute, relative, resolve, sep } from 'node:path
 import { fileURLToPath } from 'node:url';
 
 const SCRIPT_ROOT = resolve(fileURLToPath(new URL('..', import.meta.url)));
+// Allowlist de exceções por arquivo/regra fica fora do scanner.
 const ALLOWLIST_PATH = resolve(SCRIPT_ROOT, 'career-tools', 'leak-allowlist.json');
 const BINARY_EXTENSIONS = new Set([
   '.png', '.gif', '.jpg', '.jpeg', '.webp', '.ico', '.woff', '.woff2', '.ttf',
@@ -65,6 +69,7 @@ function parseArgs(argv) {
   return options;
 }
 
+// Compila as regras de detecção de PII e segredos.
 function compileRules() {
   return [
     { id: 'token-github', severity: 'error', regex: /ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/g, why: 'possível token GitHub' },
@@ -194,6 +199,7 @@ function isAllowed(rule, rel, value, allowlist) {
   return false;
 }
 
+// Varre um texto e devolve achados sem ecoar o valor casado.
 function scanText(text, rel, allowlist, rules) {
   const findings = [];
   for (const rule of rules) {

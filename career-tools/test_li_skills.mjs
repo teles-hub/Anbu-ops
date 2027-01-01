@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline das skills li-human (humanize->check-facts, fixtures em %TEMP%).
+// Entrada: node career-tools/test_li_skills.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Auto-checagem das skills/ + AGENTS.md + guarda funcional + encadeado
 // humanize→check-facts (tudo com fixtures fictícias em %TEMP%).
 import assert from 'node:assert/strict';

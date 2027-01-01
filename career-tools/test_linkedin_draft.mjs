@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// [CT/GX] Suíte offline do linkedin-draft (cards, PII, template e CLI).
+// Entrada: node career-tools/test_linkedin_draft.mjs.
+// Saída: exit 0 se todas as asserções passarem (SKIP honesto onde aplicável).
 // Testes do gerador de rascunho visual do LinkedIn (fixtures sintéticas em %TEMP%).
 import assert from 'node:assert/strict';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

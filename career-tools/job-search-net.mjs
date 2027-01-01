@@ -1,3 +1,6 @@
+// [CT/GX] Busca HTTPS pública para o job-search com proteção SSRF e limites.
+// Entrada: URL https pública + opções de fetch.
+// Saída: corpo limitado/validado ou NetError, sem cookies nem credenciais.
 // job-search-net.mjs ? safe public HTTPS fetching for the local job search.
 // Zero dependencies. https only, SSRF checks, redirect revalidation, capped
 // streaming, timeouts, allowlisted content types and per-host rate limiting.
@@ -5,6 +8,7 @@ import { lookup as dnsLookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 
 export const USER_AGENT = 'AnbuOps-LocalSearch/0.1 (+local-only)';
+// Limites: 2 MiB, 3 redirects, 10 s de timeout e 1 req/500 ms por host.
 export const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 export const MAX_REDIRECTS = 3;
 export const DEFAULT_TIMEOUT_MS = 10000;
@@ -24,6 +28,7 @@ export function isIPv4(value) {
   return IPV4_RE.test(String(value ?? ''));
 }
 
+// Bloqueia faixas privadas/loopback/link-local para evitar SSRF.
 export function isPrivateIPv4(ip) {
   if (!isIPv4(ip)) return true;
   const [a, b, c] = ip.split('.').map(Number);
@@ -237,6 +242,7 @@ async function readBodyCapped(res, maxBytes) {
  * Fetch a public HTTPS resource. `fetchImpl` and `lookupImpl` exist only for
  * offline tests; there is no CLI flag that changes them.
  */
+// Entrada única de rede: valida URL, resolve DNS, revalida redirects e limita o corpo.
 export async function fetchPublicResource(rawUrl, options = {}) {
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
   if (typeof fetchImpl !== 'function') throw new NetError('fetch indispon\u00edvel', 'FETCH_UNAVAILABLE');
