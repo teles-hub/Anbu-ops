@@ -2,6 +2,15 @@
 
 Todas as mudanças relevantes do Anbu-ops são registradas aqui. O formato segue datas de release e agrupa Added, Changed, Fixed e Known Issues.
 
+## [1.3.1] - 2027-01-01
+
+### Changed
+
+- Testes: placeholders em fixtures (`test_check_facts_ptbr.mjs`, `test_setup.mjs` e `examples/career-data/contato.local.json`) substituídos por valores sintéticos, mantendo os mesmos formatos de padrão (semver, CEP mascarado, `mmm/aaaa`, telefone).
+- Código: documentação leve de navegação nos arquivos próprios de `career-tools/` — cabeçalho de 3 linhas (o que faz, entrada, saída) e comentários curtos em constantes, fluxos, regex e flags.
+- Código: marca autoral literal `CT/GX` restrita a arquivos e trechos comprovadamente próprios; `third_party/` e arquivos adaptados de terceiros permanecem intocados.
+- Sem mudança de lógica, assinaturas, regex de produção, exit codes, contrato `--json` ou CLI.
+
 ## [1.3.0] - 2026-12-31
 
 ### Added
